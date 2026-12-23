@@ -586,6 +586,32 @@ describe("tool_get_schema()", {
     expect_false(grepl("ssn", card_html))
   })
 
+  it("does not send live values of restricted columns to the LLM", {
+    df <- data.frame(
+      ssn = c("123-45-6789", "987-65-4321"),
+      salary = c(51234, 98765),
+      stringsAsFactors = FALSE
+    )
+    executor <- local_executor(local_data_frame_source(df))
+    table_spec <- list(
+      name = "test_table",
+      columns = list(
+        list(name = "ssn", display = "restricted"),
+        list(name = "salary", display = "restricted")
+      )
+    )
+
+    text <- executor$get_schema_result(
+      "test_table",
+      20,
+      table_spec = table_spec
+    )$text
+
+    expect_match(text, "- ssn", fixed = TRUE)
+    expect_no_match(text, "123-45-6789", fixed = TRUE)
+    expect_no_match(text, "51234", fixed = TRUE)
+  })
+
   it("renders spec range, value keys, and assertion constraints", {
     df <- data.frame(
       id = 1:5,

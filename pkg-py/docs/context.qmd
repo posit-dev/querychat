@@ -93,9 +93,9 @@ Each entry under `tables` describes one table. Its `name` must match the table n
   - `description`: What this column means in plain English
   - `values`: For `enum` columns, the possible values — a list, or a value-to-label map (e.g. `{M: Male, F: Female}`)
   - `range`: Optional `[min, max]` bounds. Either end may be left open with the `-.inf`/`.inf` sentinels (or `null`) — if you leave a bound open, describe the range in prose in the column's `description`. Replaces live min/max queries for the column
-  - `label` / `time_zone`: Optional display title, and time zone for `datetime` columns — both shown in the schema view
+  - `label` / `time_zone`: Optional display title, and time zone for `datetime` columns — both included in the schema the LLM sees
   - `examples`: Optional sample values (up to 5 are shown)
-  - `display`: Set to `restricted` for columns that shouldn't appear in user-facing output. The LLM still sees the column (marked as restricted) and can query it, but it's hidden from the schema card shown to users
+  - `display`: Set to `restricted` for sensitive columns. The column is hidden from the schema card shown to users, and the LLM is told not to display it. This is guidance, not access control: the LLM can still query the column, and it still appears in the dashboard's data table. To keep a column fully private, remove it from the data you pass to querychat
 
 Columns listed in the data dictionary are excluded from the auto-generated schema (since your description supersedes the auto-detected metadata). Columns not listed are still auto-detected as usual.
 

@@ -13,11 +13,11 @@ DRAW geom_type
     [FILTER sql_condition]
     [PARTITION BY col, ...]
     [ORDER BY col [ASC|DESC], ...]
-[SCALE [TYPE] aesthetic [FROM ...] [TO ...] [VIA ...] [SETTING ...] [RENAMING ...]]
+[SCALE [TYPE] aesthetic [FROM ...] [TO ...] [VIA ...] [SETTING ...] [LABEL ...]]
 [PROJECT [aesthetics] TO coord_system [SETTING ...]]
 [FACET var | row_var BY col_var [SETTING free => 'x'|'y'|('x','y'), ncol => N, nrow => N]]
 [PLACE geom_type SETTING param => value, ...]
-[LABEL x => '...', y => '...', ...]
+[TITLE x => '...', y => '...', ...]
 ```
 
 ### VISUALISE Clause
@@ -187,7 +187,7 @@ DRAW violin
 Configures how data maps to visual properties. All sub-clauses are optional; type and transform are auto-detected from data when omitted.
 
 ```sql
-SCALE [TYPE] aesthetic [FROM range] [TO output] [VIA transform] [SETTING prop => value, ...] [RENAMING ...]
+SCALE [TYPE] aesthetic [FROM range] [TO output] [VIA transform] [SETTING prop => value, ...] [LABEL ...]
 ```
 
 **Type identifiers** (optional — auto-detected if omitted):
@@ -248,11 +248,11 @@ SCALE y FROM (0, 100) SETTING oob => 'squish'  -- squish out-of-bounds values to
 
 `oob` (out-of-bounds) controls data outside the scale range: `'keep'` (default for x/y), `'censor'` (remove, default for other aesthetics), `'squish'` (clamp to boundary).
 
-**RENAMING** — custom axis/legend labels:
+**LABEL** — custom axis/legend labels:
 ```sql
-SCALE DISCRETE x RENAMING 'A' => 'Alpha', 'B' => 'Beta'
-SCALE CONTINUOUS x RENAMING * => '{} units'         -- template for all labels
-SCALE x VIA date RENAMING * => '{:time %b %Y}'     -- date label formatting
+SCALE DISCRETE x LABEL 'A' => 'Alpha', 'B' => 'Beta'
+SCALE CONTINUOUS x LABEL * => '{} units'         -- template for all labels
+SCALE x VIA date LABEL * => '{:time %b %Y}'     -- date label formatting
 ```
 
 ### Date/Time Axes
@@ -277,9 +277,9 @@ Valid units: `day`, `week`, `month`, `year` (for date); also `hour`, `minute`, `
 
 **Date label formatting** (strftime syntax):
 ```sql
-SCALE x VIA date RENAMING * => '{:time %b %Y}'       -- "Jan 2024"
-SCALE x VIA date RENAMING * => '{:time %B %d, %Y}'   -- "January 15, 2024"
-SCALE x VIA date RENAMING * => '{:time %b %d}'       -- "Jan 15"
+SCALE x VIA date LABEL * => '{:time %b %Y}'       -- "Jan 2024"
+SCALE x VIA date LABEL * => '{:time %B %d, %Y}'   -- "January 15, 2024"
+SCALE x VIA date LABEL * => '{:time %b %d}'        -- "Jan 15"
 ```
 
 ### PROJECT Clause
@@ -328,7 +328,7 @@ FACET category SETTING nrow => 2             -- Control number of rows (mutually
 Custom strip labels via SCALE:
 ```sql
 FACET region
-SCALE panel RENAMING 'N' => 'North', 'S' => 'South'
+SCALE panel LABEL 'N' => 'North', 'S' => 'South'
 ```
 
 Filter to specific panels via SCALE FROM:
@@ -337,16 +337,16 @@ FACET island
 SCALE panel FROM ('Biscoe', 'Dream')
 ```
 
-### LABEL Clause
+### TITLE Clause
 
-Use LABEL for axis labels and subtitles. Do NOT use `LABEL title => ...` — the tool's `title` parameter handles chart titles. Set a label to `null` to suppress it.
+Use TITLE for axis labels, legend titles, and subtitles. `LABEL` is not a clause of its own: it only exists inside `SCALE`, where it renames individual tick/legend values. Do NOT use `TITLE main => ...` — the tool's `title` parameter handles chart titles. Set a title to `null` to suppress it.
 
-Available labels: any aesthetic name (`x`, `y`, `fill`, `color`, etc.) and `subtitle`. (ggsql also has a `caption` label, but it is ignored under Vega-Lite rendering — see below.)
+Available titles: any aesthetic name (`x`, `y`, `fill`, `color`, etc.) and `sub` (the subtitle). (ggsql also has a `caption` title, but it is ignored under Vega-Lite rendering — see below.)
 
 ```sql
-LABEL x => 'X Axis Label', y => 'Y Axis Label'
-LABEL x => null                                   -- suppress x-axis label
-LABEL subtitle => 'Q4 2024 data — Source: internal database'
+TITLE x => 'X Axis Label', y => 'Y Axis Label'
+TITLE x => null                                   -- suppress x-axis label
+TITLE sub => 'Q4 2024 data — Source: internal database'
 ```
 
 ## Complete Examples
@@ -357,7 +357,7 @@ SELECT date, revenue, region FROM sales WHERE year = 2024
 VISUALISE date AS x, revenue AS y, region AS color
 DRAW line
 SCALE x VIA date
-LABEL x => 'Date', y => 'Revenue ($)'
+TITLE x => 'Date', y => 'Revenue ($)'
 ```
 
 **Bar chart (auto-count):**
@@ -408,7 +408,7 @@ SELECT date, temperature FROM sensor_data
 VISUALISE date AS x, temperature AS y
 DRAW line
 PLACE rule SETTING y => 100, stroke => 'red', linetype => 'dashed'
-LABEL y => 'Temperature (F)'
+TITLE y => 'Temperature (F)'
 ```
 
 **Faceted chart:**
@@ -429,8 +429,8 @@ WITH monthly AS (
 VISUALISE month AS x, total AS y FROM monthly
 DRAW line
 DRAW point
-SCALE x VIA date SETTING breaks => 'month' RENAMING * => '{:time %b %Y}'
-LABEL y => 'Revenue ($)'
+SCALE x VIA date SETTING breaks => 'month' LABEL * => '{:time %b %Y}'
+TITLE y => 'Revenue ($)'
 ```
 
 **Ribbon / confidence band:**
@@ -447,7 +447,7 @@ VISUALISE day AS x FROM daily
 DRAW ribbon MAPPING min_temp AS ymin, max_temp AS ymax SETTING opacity => 0.3
 DRAW line MAPPING avg_temp AS y
 SCALE x VIA date
-LABEL y => 'Temperature'
+TITLE y => 'Temperature'
 ```
 
 **Text labels on bars:**
@@ -526,21 +526,29 @@ PROJECT TO polar SETTING inner => 0.5
     DRAW point SETTING opacity => 0.3
     DRAW line MAPPING date AS x, amount AS y FROM summary
     ```
-4. **String values use single quotes**: In SETTING, LABEL, and RENAMING clauses, always use single quotes for string values. Double quotes cause parse errors.
+4. **String values use single quotes**: In SETTING, TITLE, and LABEL clauses, always use single quotes for string values. Double quotes cause parse errors; they are only for column names.
 5. **Statistical layers**: When using `histogram`, `bar` (without y), `density`, `smooth`, `violin`, or `boxplot`, the layer computes statistics. Use REMAPPING to access `density`, `intensity`, `proportion`, etc.
-6. **No trailing commas**: SETTING, LABEL, MAPPING, and RENAMING clauses must not end with a trailing comma. A comma after the last item causes a parse error.
+6. **No trailing commas**: SETTING, TITLE, MAPPING, and LABEL clauses must not end with a trailing comma. A comma after the last item causes a parse error.
    ```sql
-   -- WRONG: trailing comma after the last label
-   LABEL x => 'Gender', y => 'Count',
+   -- WRONG: trailing comma after the last title
+   TITLE x => 'Gender', y => 'Count',
 
    -- CORRECT
-   LABEL x => 'Gender', y => 'Count'
+   TITLE x => 'Gender', y => 'Count'
    ```
 7. **Bar position adjustments**: Bars stack automatically when `fill` is mapped. Use `SETTING position => 'dodge'` for side-by-side bars, or `position => 'stack', total => 1` for proportional (100%) stacking:
    ```sql
    DRAW bar MAPPING category AS x, subcategory AS fill                                          -- stacked (default)
    DRAW bar MAPPING category AS x, subcategory AS fill SETTING position => 'dodge'              -- side-by-side
    DRAW bar MAPPING category AS x, subcategory AS fill SETTING position => 'stack', total => 1  -- proportional
+   ```
+8. **Double-quote columns named `title` or `tabulate`**: These are ggsql keywords. An unquoted `title` right after `VISUALISE` is a parse error. An unquoted `tabulate` is a parse error in most places, including the SQL part, so always quote it:
+   ```sql
+   -- WRONG: unquoted keyword as the first mapping
+   VISUALISE title AS y, rating AS x
+
+   -- CORRECT
+   VISUALISE "title" AS y, rating AS x
    ```
 
 ## Vega-Lite rendering
@@ -549,4 +557,4 @@ querychat draws all charts with ggsql's **Vega-Lite** writer, not its native SVG
 
 - **Label text renders literally**: markdown such as `**bold**` or `` `code` `` would appear verbatim in the chart — keep label text plain.
 - **The `minor_breaks` scale setting is ignored** — no minor gridlines are drawn.
-- **`LABEL caption` is ignored** — captions have no Vega-Lite equivalent and never appear in the chart. Put source attributions or footnotes in the `subtitle` instead.
+- **`TITLE caption` is ignored** — captions have no Vega-Lite equivalent and never appear in the chart. Put source attributions or footnotes in the subtitle (`TITLE sub => '...'`) instead.

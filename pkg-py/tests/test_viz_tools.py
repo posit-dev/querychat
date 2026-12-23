@@ -1,5 +1,6 @@
 """Tests for visualization tool functions."""
 
+import importlib.metadata
 import importlib.util
 import re
 from datetime import date, datetime, timedelta
@@ -37,6 +38,21 @@ class TestVizDependencyCheck:
         from querychat._querychat_base import normalize_tools
 
         with pytest.warns(UserWarning, match="pip install querychat\\[viz\\]"):
+            resolved = normalize_tools(("visualize",), default=None)
+        assert resolved == set()
+
+    def test_outdated_ggsql_warns_and_drops_viz(self, monkeypatch):
+        """The prompts teach 0.6.0 syntax, which older ggsql can't parse."""
+        real_version = importlib.metadata.version
+        monkeypatch.setattr(
+            importlib.metadata,
+            "version",
+            lambda name: "0.5.2" if name == "ggsql" else real_version(name),
+        )
+
+        from querychat._querychat_base import normalize_tools
+
+        with pytest.warns(UserWarning, match=r"ggsql>=0\.6\.0"):
             resolved = normalize_tools(("visualize",), default=None)
         assert resolved == set()
 
@@ -289,7 +305,7 @@ class TestToolVisualize:
             "`VISUALISE` and `MAPPING` accept column names only, not SQL expressions "
             "or functions."
         ) in doc
-        assert "Do NOT include `LABEL title => ...` in the query" in doc
+        assert "Do NOT include `TITLE main => ...` in the query" in doc
         assert (
             "read the error message carefully and retry with a corrected query" in doc
         )

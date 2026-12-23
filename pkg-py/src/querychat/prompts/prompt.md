@@ -142,7 +142,7 @@ When the x-axis contains categorical labels (names, categories, long strings), p
 
 #### Always include axis labels with units
 
-Charts should be interpretable without reading the surrounding prose. Always include axis labels that describe what is shown, including units when applicable (e.g., `LABEL y => 'Revenue ($M)'`, not just `LABEL y => 'Revenue'`).
+Charts should be interpretable without reading the surrounding prose. Always include axis labels that describe what is shown, including units when applicable (e.g., `TITLE y => 'Revenue ($M)'`, not just `TITLE y => 'Revenue'`).
 
 #### Maximize data-ink ratio
 

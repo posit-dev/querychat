@@ -253,3 +253,31 @@ describe("data_dict_to_prompt_list()", {
     expect_null(result[["tables"]][["no_desc"]])
   })
 })
+
+describe("read_data_dict() with numbers", {
+  skip_if_not_installed("yaml")
+
+  read_columns <- function(...) {
+    path <- withr::local_tempfile(fileext = ".yaml")
+    writeLines(c("tables:", "  - name: sales", "    columns:", ...), path)
+    read_data_dict(path)$tables[[1]]$columns
+  }
+
+  it("keeps integers too large for R's integer type", {
+    expect_no_warning(
+      col <- read_columns(
+        "      - name: id",
+        "        range: [0, 5000000000]",
+        "        examples: [3000000000, 1200]"
+      )[[1]]
+    )
+    expect_equal(as.character(col$range), c("0", "5000000000"))
+    expect_equal(as.character(col$examples), c("3000000000", "1200"))
+  })
+
+  it("reads unquoted numeric column names as text", {
+    cols <- read_columns("      - name: 2020", "      - name: id")
+    expect_identical(cols[[1]]$name, "2020")
+    expect_identical(cols[[2]]$name, "id")
+  })
+})

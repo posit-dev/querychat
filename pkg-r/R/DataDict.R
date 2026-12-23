@@ -22,7 +22,11 @@ read_data_dict <- function(path) {
 
   dd <- yaml::read_yaml(
     path,
-    handlers = list("bool#yes" = dd_yaml_bool, "bool#no" = dd_yaml_bool)
+    handlers = list(
+      "bool#yes" = dd_yaml_bool,
+      "bool#no" = dd_yaml_bool,
+      int = dd_yaml_int
+    )
   ) %||%
     list()
 
@@ -32,6 +36,16 @@ read_data_dict <- function(path) {
     dd[["name"]] <- tools::file_path_sans_ext(basename(path))
   }
 
+  # YAML reads an unquoted name like 2020 as a number
+  for (i in seq_along(dd[["tables"]])) {
+    for (j in seq_along(dd[["tables"]][[i]][["columns"]])) {
+      name <- dd[["tables"]][[i]][["columns"]][[j]][["name"]]
+      if (!is.null(name)) {
+        dd[["tables"]][[i]][["columns"]][[j]][["name"]] <- as.character(name)
+      }
+    }
+  }
+
   dd
 }
 
@@ -39,6 +53,12 @@ read_data_dict <- function(path) {
 # corrupting common enum codes. Only treat true/false as boolean.
 dd_yaml_bool <- function(x) {
   switch(tolower(x), true = TRUE, false = FALSE, x)
+}
+
+# Integers too big for R would otherwise become NA, so keep them as text.
+dd_yaml_int <- function(x) {
+  value <- suppressWarnings(as.integer(x))
+  if (is.na(value)) x else value
 }
 
 # The first data-dict spec version ever released. A `$version` below this

@@ -274,9 +274,9 @@ describe("HandoffType", {
 
 describe("HandoffGalleryItem", {
   it("is abstract", {
-    expect_snapshot(
-      error = TRUE,
-      HandoffGalleryItem(id = "query-1", title = "Query")
+    expect_error(
+      HandoffGalleryItem(id = "query-1", title = "Query"),
+      "abstract class"
     )
   })
 })

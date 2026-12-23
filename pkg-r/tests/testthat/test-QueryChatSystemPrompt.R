@@ -555,3 +555,43 @@ describe("viz prompt conditionals", {
     expect_no_match(rendered, "Avoid redundant expanded results")
   })
 })
+
+describe("the packaged prompt", {
+  render_packaged <- function(tools) {
+    source <- local_data_frame_source(new_test_df())
+    QueryChatSystemPrompt$new(
+      prompt_template = system.file(
+        "prompts",
+        "prompt.md",
+        package = "querychat"
+      ),
+      data_sources = list(test_table = source)
+    )$render(tools = tools)
+  }
+
+  it("tells the model to look values up with the tool it has", {
+    skip_if_no_dataframe_engine()
+
+    both <- render_packaged(c("update", "query"))
+    expect_match(
+      both,
+      "call `querychat_query` to find the exact value",
+      fixed = TRUE
+    )
+    expect_no_match(both, "querychat_lookup_values", fixed = TRUE)
+
+    for (tools in c("update", "visualize")) {
+      expect_match(
+        render_packaged(tools),
+        "call `querychat_lookup_values` to find the exact value",
+        fixed = TRUE
+      )
+    }
+
+    expect_no_match(
+      render_packaged(NULL),
+      "to find the exact value",
+      fixed = TRUE
+    )
+  })
+})

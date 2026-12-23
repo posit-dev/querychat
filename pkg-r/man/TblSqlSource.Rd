@@ -51,6 +51,7 @@ DBI::dbDisconnect(con, shutdown = TRUE)
     \item \href{#method-TblSqlSource-execute_query}{\code{TblSqlSource$execute_query()}}
     \item \href{#method-TblSqlSource-test_query}{\code{TblSqlSource$test_query()}}
     \item \href{#method-TblSqlSource-fetch_rows}{\code{TblSqlSource$fetch_rows()}}
+    \item \href{#method-TblSqlSource-lookup_column}{\code{TblSqlSource$lookup_column()}}
     \item \href{#method-TblSqlSource-prep_query}{\code{TblSqlSource$prep_query()}}
     \item \href{#method-TblSqlSource-get_data}{\code{TblSqlSource$get_data()}}
     \item \href{#method-TblSqlSource-cleanup}{\code{TblSqlSource$cleanup()}}
@@ -202,6 +203,33 @@ all original table columns (default: \code{FALSE})}
   }
   \subsection{Returns}{
     A data frame (not a lazy tibble) with at most \code{n} rows
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-TblSqlSource-lookup_column"></a>}}
+\if{latex}{\out{\hypertarget{method-TblSqlSource-lookup_column}{}}}
+\subsection{\code{TblSqlSource$lookup_column()}}{
+  Look up the distinct values of a text column, or the range of a numeric
+or date column
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{TblSqlSource$lookup_column(column, search = NULL, limit)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{column}}{Name of the column}
+      \item{\code{search}}{For text columns, only return values containing every word
+in this string, ignoring case}
+      \item{\code{limit}}{Maximum number of values to return}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A list with elements \code{kind} (\code{"text"}, \code{"range"}, or \code{"other"}),
+\code{sql_type}, \code{values}, and \code{range}
   }
 }
 

@@ -84,8 +84,8 @@ class QueryChat(QueryChatBase[IntoFrameT]):
     qc.console()
     ```
 
-    **Privacy-focused mode:** Only allow dashboard filtering, ensuring the LLM
-    can't see any raw data.
+    **Filtering only:** Let the LLM filter the dashboard, but not run other
+    queries. It still sees some values from your data, such as column ranges.
     ```python
     qc = QueryChat(df, "my_data", tools="filter")
     qc.app()
@@ -132,8 +132,9 @@ class QueryChat(QueryChatBase[IntoFrameT]):
         with a warning.
 
         Pass only `"filter"` to restrict the LLM to dashboard filtering,
-        omitting both the `"query"` and `"visualize"` tools so the LLM
-        cannot access or display any raw data values.
+        omitting both the `"query"` and `"visualize"` tools. The LLM still sees
+        each column's range or up to 20 of its values at a time, so leave out
+        any columns that it shouldn't see.
 
         The legacy name `"update"` is still accepted as an alias for `"filter"`.
 

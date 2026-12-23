@@ -38,6 +38,7 @@ MyDataSource <- R6::R6Class(
     \item \href{#method-DataSource-execute_query}{\code{DataSource$execute_query()}}
     \item \href{#method-DataSource-test_query}{\code{DataSource$test_query()}}
     \item \href{#method-DataSource-fetch_rows}{\code{DataSource$fetch_rows()}}
+    \item \href{#method-DataSource-lookup_column}{\code{DataSource$lookup_column()}}
     \item \href{#method-DataSource-get_data}{\code{DataSource$get_data()}}
     \item \href{#method-DataSource-get_data_description}{\code{DataSource$get_data_description()}}
     \item \href{#method-DataSource-cleanup}{\code{DataSource$cleanup()}}
@@ -161,6 +162,33 @@ truncates the result of \verb{$execute_query()}.
   }
   \subsection{Returns}{
     A data frame with at most \code{n} rows
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-DataSource-lookup_column"></a>}}
+\if{latex}{\out{\hypertarget{method-DataSource-lookup_column}{}}}
+\subsection{\code{DataSource$lookup_column()}}{
+  Look up the distinct values of a text column, or the range of a numeric
+or date column. The default uses \verb{$execute_query()}.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{DataSource$lookup_column(column, search = NULL, limit)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{column}}{Name of the column}
+      \item{\code{search}}{For text columns, only return values containing every word
+in this string, ignoring case}
+      \item{\code{limit}}{Maximum number of values to return}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A list with elements \code{kind} (\code{"text"}, \code{"range"}, or \code{"other"}),
+\code{sql_type}, \code{values}, and \code{range}
   }
 }
 

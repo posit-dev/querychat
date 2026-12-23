@@ -507,3 +507,21 @@ def test_fetch_rows_keeps_order_and_column_types():
     finally:
         conn.disconnect()
     assert [(row[0], row[2]) for row in rows] == [(4, [4, 5]), (3, [3, 4])]
+
+
+@xfail_ibis_duckdb2
+def test_filter_validation_executes_query_once(ibis_table, monkeypatch):
+    from querychat._datasource import IbisSource
+
+    source = IbisSource(ibis_table, "employees")
+    original = ibis.Table.execute
+    executed = []
+
+    def recording(self, *args, **kwargs):
+        executed.append(self)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(ibis.Table, "execute", recording)
+
+    assert source.query_has_rows("SELECT * FROM employees", require_all_columns=True)
+    assert len(executed) == 1

@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * **Faster iterative visualization, and support for layer-level data sources.** Visualization queries now execute as a whole through `ggsql.CachingReader`: the underlying SQL runs against your data source once and the result is memoized for the chat session, so re-rendering a chart with a different encoding no longer re-queries the source (a win for remote databases especially). Visualization layers can also draw from other relations in the query — e.g. raw points from the final `SELECT` with a summary line from a CTE — via `DRAW ... MAPPING ... FROM <source>`. Caching can be tuned or disabled with the `GGSQL_CACHE_TTL`, `GGSQL_CACHE_MAX_BYTES`, and `GGSQL_CACHE_DISABLED` environment variables. (#321)
 
+* In apps without the `"query"` tool, the LLM can now look up a column's values or range before filtering, instead of guessing how a value is spelled. It sees up to 20 values at a time, so leave out any columns that the LLM shouldn't see.
+
+* When a dashboard filter matches no rows, the LLM is now told so, and can correct the filter instead of presenting an empty dashboard as a success.
+
 * The `"query"` tool now sends the LLM at most 50 rows, and tells it when there were more. Previously, a broad query could send an entire table.
 
 ### Breaking changes
@@ -38,6 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Unquoted `Yes`/`No`/`On`/`Off` in a data dictionary (e.g. `values: [Yes, No]`) are now read as text. Previously they were read as booleans, so the LLM was told the column contained `'True'` and `'False'`.
 
 * With Ibis tables, each query the LLM runs is now executed once instead of three times.
+
+* Values in pandas `category` columns now reach the LLM as they appear in your data. Previously they were upper-cased, so filters on them matched nothing.
+
+* Filters that contain their own `LIMIT` or end in a SQL comment no longer fail to validate for data frames.
 
 * querychat now works with duckdb 2.0. Previously, querying polars or pyarrow data failed with `AttributeError: 'DuckDBPyConnection' object has no attribute 'pl'` (or `'fetch_arrow_table'`). ibis tables backed by duckdb still need `duckdb<2` until [ibis adds support](https://github.com/ibis-project/ibis/issues/12196).
 

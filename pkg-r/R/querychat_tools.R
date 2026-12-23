@@ -1,3 +1,5 @@
+LOOKUP_MAX_VALUES <- 20L
+LOOKUP_MAX_CHARS <- 200L
 QUERY_MAX_ROWS <- 50L
 
 #' @noRd
@@ -57,15 +59,120 @@ tool_get_schema <- function(
   )
 }
 
+# Looks up the values in one column, for chats without the query tool.
+tool_lookup_values <- function(data_dicts, executor, table_names) {
+  force(data_dicts)
+  force(executor)
+  force(table_names)
+
+  ellmer::tool(
+    function(table_name, column, search = NULL) {
+      if (!table_name %in% table_names) {
+        available <- paste0("'", table_names, "'", collapse = ", ")
+        cli::cli_abort(
+          "Table {.val {table_name}} not found. Available: {available}"
+        )
+      }
+
+      # One extra value reveals whether there are more than we show
+      result <- executor$lookup_column(
+        table_name,
+        column,
+        search = search,
+        limit = LOOKUP_MAX_VALUES + 1L
+      )
+      value <- describe_column_values(result, column, search)
+      shown <- value
+      if (is_restricted_column(data_dicts, table_name, column)) {
+        shown <- "Values hidden because this column is restricted."
+        value <- paste0(RESTRICTED_NOTE, "\n", value)
+      }
+
+      ellmer::ContentToolResult(
+        value = value,
+        extra = list(
+          display = shinychat::tool_result_display(
+            label = column,
+            html = htmltools::tags$p(shown, class = "mb-0"),
+            show_request = FALSE,
+            open = FALSE
+          )
+        )
+      )
+    },
+    name = "querychat_lookup_values",
+    description = interpolate_package("tool-lookup-values.md"),
+    arguments = list(
+      table_name = ellmer::type_string(
+        "The name of the table. Must match one of the table names shown in the system prompt."
+      ),
+      column = ellmer::type_string(
+        "The name of the column, exactly as shown in the schema."
+      ),
+      search = ellmer::type_string(
+        "Optional, text columns only. Return only values containing every word in this text, ignoring case. Use a short, distinctive part of the value, since stored values may be abbreviated or punctuated differently.",
+        required = FALSE
+      )
+    ),
+    annotations = ellmer::tool_annotations(title = "Look up values")
+  )
+}
+
+describe_column_values <- function(result, column, search) {
+  if (result$kind == "other") {
+    return(sprintf(
+      "Column '%s' is %s, so there are no values to look up.",
+      column,
+      result$sql_type
+    ))
+  }
+
+  if (length(result$values) > 0) {
+    values <- utils::head(result$values, LOOKUP_MAX_VALUES)
+    # Cut long text, such as reviews, that would flood the LLM's context
+    values <- ifelse(
+      nchar(values) > LOOKUP_MAX_CHARS,
+      paste0(substr(values, 1, LOOKUP_MAX_CHARS), "\u2026 (cut short)"),
+      values
+    )
+    text <- paste0("'", values, "'", collapse = ", ")
+    if (length(result$values) > LOOKUP_MAX_VALUES) {
+      text <- sprintf(
+        "%s\n(Only the first %d values are shown. Use `search` to find others.)",
+        text,
+        LOOKUP_MAX_VALUES
+      )
+    }
+    return(text)
+  }
+
+  if (!is.null(result$range)) {
+    range <- vapply(result$range, as.character, character(1))
+    return(sprintf("Range: %s to %s", range[[1]], range[[2]]))
+  }
+
+  if (result$kind == "text" && nzchar(trimws(search %||% ""))) {
+    return(sprintf(
+      "No values contain '%s'. Try a shorter or different search term.",
+      search
+    ))
+  }
+
+  sprintf("Column '%s' has no values.", column)
+}
+
 # Modifies the data presented in the data dashboard, based on the given SQL
 # query, and also updates the title.
 # @param query A SQL query; must be a SELECT statement.
 # @param title A title to display at the top of the data dashboard,
 #   summarizing the intent of the SQL query.
+# @param has_tool_query Whether the chat also has the query tool. Decides which
+#   tool the model is told to check its results with.
 tool_update_dashboard <- function(
   executor,
   table_names,
-  update_fn = function(query, title, table) {}
+  update_fn = function(query, title, table) {},
+  has_tool_query = TRUE
 ) {
   check_function(update_fn)
   has_args <- intersect(fn_fmls_names(update_fn), c("query", "title", "table"))
@@ -83,12 +190,18 @@ tool_update_dashboard <- function(
   multi_table <- length(table_names) > 1
 
   ellmer::tool(
-    tool_update_dashboard_impl(executor, table_names, update_fn),
+    tool_update_dashboard_impl(
+      executor,
+      table_names,
+      update_fn,
+      has_tool_query = has_tool_query
+    ),
     name = "querychat_update_dashboard",
     description = interpolate_package(
       "tool-update-dashboard.md",
       db_type = db_type,
-      multi_table = multi_table
+      multi_table = multi_table,
+      has_tool_query = has_tool_query
     ),
     arguments = list(
       query = ellmer::type_string(
@@ -111,9 +224,15 @@ tool_update_dashboard <- function(
   )
 }
 
-tool_update_dashboard_impl <- function(executor, table_names, update_fn) {
+tool_update_dashboard_impl <- function(
+  executor,
+  table_names,
+  update_fn,
+  has_tool_query = TRUE
+) {
   force(executor)
   force(table_names)
+  force(has_tool_query)
 
   function(query, title, table) {
     res <- querychat_tool_result(
@@ -121,7 +240,8 @@ tool_update_dashboard_impl <- function(executor, table_names, update_fn) {
       query = query,
       title = title,
       action = "update",
-      table_name = table
+      table_name = table,
+      has_tool_query = has_tool_query
     )
 
     if (is.null(res@error)) {
@@ -255,7 +375,8 @@ querychat_tool_result <- function(
   title = NULL,
   action = "update",
   table_name = NULL,
-  collapsed = NULL
+  collapsed = NULL,
+  has_tool_query = TRUE
 ) {
   action <- arg_match(action, c("update", "query", "reset"))
 
@@ -267,14 +388,11 @@ querychat_tool_result <- function(
   res <- tryCatch(
     switch(
       action,
-      update = {
-        executor$test_query(
-          query,
-          table_name = table_name,
-          require_all_columns = TRUE
-        )
-        NULL
-      },
+      update = executor$test_query(
+        query,
+        table_name = table_name,
+        require_all_columns = TRUE
+      ),
       # One extra row reveals whether there are more than we show
       query = executor$fetch_rows(query, QUERY_MAX_ROWS + 1L),
       reset = "The dashboard has been reset to show all data."
@@ -327,7 +445,9 @@ querychat_tool_result <- function(
   value <-
     switch(
       action,
-      update = "Dashboard updated. Use `querychat_query` tool to review results, if needed.",
+      update = if (!is_error) {
+        dashboard_updated_message(nrow(res) > 0, has_tool_query)
+      },
       # Send query results as a JSON string: ellmer no longer coerces data
       # frame tool values, and providers reject a raw JSON array.
       query = if (!is_error) {
@@ -362,6 +482,21 @@ querychat_tool_result <- function(
       )
     )
   )
+}
+
+dashboard_updated_message <- function(has_rows, has_tool_query) {
+  if (!has_rows) {
+    return(sprintf(
+      "Dashboard updated, but no rows matched. Check any text values with `%s`. If the filter is correct, tell the user there are no matches.",
+      if (has_tool_query) "querychat_query" else "querychat_lookup_values"
+    ))
+  }
+  if (has_tool_query) {
+    return(
+      "Dashboard updated. Use `querychat_query` tool to review results, if needed."
+    )
+  }
+  "Dashboard updated."
 }
 
 truncated_note <- function() {

@@ -17,7 +17,7 @@ knitr::opts_chunk$set(
 
 querychat automatically gathers schema information about your tables — column names, types, numerical ranges, and categorical values — and makes it available to the LLM on demand via the `querychat_get_schema` [tool](tools.html#schema-retrieval). The LLM calls this tool before writing SQL to understand the structure of the tables it's querying.
 
-Importantly, we are **not** sending your raw data to the LLM and asking it to do complicated math. The LLM only needs to understand the structure and schema of your data in order to write SQL queries.
+Importantly, we are **not** sending your whole dataset to the LLM and asking it to do complicated math. The LLM mainly needs to understand the structure and schema of your data in order to write SQL queries, and [looks up](tools.html#value-lookup) specific values when it needs them.
 
 You can get even better results by providing additional context:
 

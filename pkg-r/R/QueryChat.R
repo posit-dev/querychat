@@ -307,7 +307,8 @@ QueryChat <- R6::R6Class(
           tool_update_dashboard(
             executor,
             tbl_names,
-            update_fn = update_dashboard
+            update_fn = update_dashboard,
+            has_tool_query = "query" %in% tools
           )
         )
         chat$register_tool(
@@ -319,6 +320,12 @@ QueryChat <- R6::R6Class(
         chat$register_tool(
           tool_query(executor, multi_table = length(tbl_names) > 1)
         )
+      } else {
+        chat$register_tool(tool_lookup_values(
+          private$.data_dicts,
+          executor,
+          tbl_names
+        ))
       }
 
       if ("visualize" %in% tools) {

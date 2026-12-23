@@ -11,6 +11,7 @@ constant shows every site that depends on it.
 from __future__ import annotations
 
 TOOL_QUERY = "querychat_query"
+TOOL_LOOKUP_VALUES = "querychat_lookup_values"
 TOOL_VISUALIZE = "querychat_visualize"
 TOOL_UPDATE_DASHBOARD = "querychat_update_dashboard"
 TOOL_RESET_DASHBOARD = "querychat_reset_dashboard"

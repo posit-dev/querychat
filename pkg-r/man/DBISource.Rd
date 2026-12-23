@@ -49,6 +49,7 @@ DBI::dbDisconnect(con)
     \item \href{#method-DBISource-execute_query}{\code{DBISource$execute_query()}}
     \item \href{#method-DBISource-test_query}{\code{DBISource$test_query()}}
     \item \href{#method-DBISource-fetch_rows}{\code{DBISource$fetch_rows()}}
+    \item \href{#method-DBISource-lookup_column}{\code{DBISource$lookup_column()}}
     \item \href{#method-DBISource-get_data}{\code{DBISource$get_data()}}
     \item \href{#method-DBISource-cleanup}{\code{DBISource$cleanup()}}
     \item \href{#method-DBISource-clone}{\code{DBISource$clone()}}
@@ -213,6 +214,33 @@ all original table columns (default: \code{FALSE})}
   }
   \subsection{Returns}{
     A data frame with at most \code{n} rows
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-DBISource-lookup_column"></a>}}
+\if{latex}{\out{\hypertarget{method-DBISource-lookup_column}{}}}
+\subsection{\code{DBISource$lookup_column()}}{
+  Look up the distinct values of a text column, or the range of a numeric
+or date column
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{DBISource$lookup_column(column, search = NULL, limit)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{column}}{Name of the column}
+      \item{\code{search}}{For text columns, only return values containing every word
+in this string, ignoring case}
+      \item{\code{limit}}{Maximum number of values to return}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A list with elements \code{kind} (\code{"text"}, \code{"range"}, or \code{"other"}),
+\code{sql_type}, \code{values}, and \code{range}
   }
 }
 

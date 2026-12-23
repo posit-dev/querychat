@@ -7,6 +7,7 @@ import narwhals.stable.v1 as nw
 import pandas as pd
 import polars as pl
 import pytest
+import querychat
 from querychat._data_dict import DataDict, RelationshipSpec, TableSpec
 from querychat._datasource import DataFrameSource
 from querychat._system_prompt import QueryChatSystemPrompt
@@ -520,3 +521,27 @@ class TestDataDictYamlRendering:
                     "products": self._make_source("products"),
                 }
             )
+
+
+@pytest.mark.parametrize(
+    ("tools", "present", "absent"),
+    [
+        ({"update", "query"}, "querychat_query", "querychat_lookup_values"),
+        ({"update"}, "querychat_lookup_values", None),
+        ({"visualize"}, "querychat_lookup_values", None),
+        (None, None, "to find the exact value"),
+    ],
+)
+def test_packaged_prompt_names_the_available_lookup_tool(
+    sample_data_source, tools, present, absent
+) -> None:
+    template = Path(querychat.__file__).parent / "prompts" / "prompt.md"
+    rendered = QueryChatSystemPrompt(
+        prompt_template=template,
+        data_sources={"test_table": sample_data_source},
+    ).render(tools)
+
+    if present is not None:
+        assert f"call `{present}` to find the exact value" in rendered
+    if absent is not None:
+        assert absent not in rendered

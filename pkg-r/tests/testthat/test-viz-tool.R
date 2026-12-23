@@ -311,20 +311,29 @@ describe("tool_visualize_dashboard()", {
     )
   })
 
-  it("rejects an invalid layer setting", {
+  it("rejects an invalid layer without running SQL", {
     ds <- local_data_frame_source(new_test_df())
+    executed <- FALSE
+    local_mocked_bindings(
+      execute_ggsql = function(...) {
+        executed <<- TRUE
+        rlang::abort("execute_ggsql should not be called")
+      },
+      .package = "querychat"
+    )
     session <- structure(
       list(output = list(), ns = identity),
       class = "MockShinySession"
     )
     tool <- tool_visualize_dashboard(ds, session = session)
     expect_error(
-      suppressWarnings(tool(
+      tool(
         ggsql = "SELECT * FROM test_table VISUALISE value AS x DRAW histogram SETTING nope => 1",
         title = "Bad"
-      )),
+      ),
       "not 'nope'"
     )
+    expect_false(executed)
   })
 
   it("does not fall back to stale QueryChat VISUALISE guidance for invalid ggsql", {

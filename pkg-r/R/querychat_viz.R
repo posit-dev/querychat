@@ -68,9 +68,7 @@ visualize_result <- function(
     )
   }
 
-  # Validation wrongly rejects valid PLACE layers, so leave layer errors for
-  # execution to catch.
-  if (!isTRUE(validated$valid) && !has_only_layer_errors(validated)) {
+  if (!isTRUE(validated$valid) && !may_be_valid_place(validated)) {
     rlang::abort(collapse_validation_errors(validated))
   }
 
@@ -191,9 +189,13 @@ warn_viz_url_bookmarking <- function() {
   invisible(TRUE)
 }
 
-has_only_layer_errors <- function(validated) {
+# ggsql's validation wrongly rejects valid PLACE layers, so layer errors in
+# queries that use PLACE are left for execution to catch.
+may_be_valid_place <- function(validated) {
   messages <- validated$errors$message
-  length(messages) > 0 && all(grepl("^Layer \\d+: ", messages))
+  length(messages) > 0 &&
+    all(grepl("^Layer \\d+: ", messages)) &&
+    grepl("\\bPLACE\\b", validated$visual, ignore.case = TRUE)
 }
 
 collapse_validation_errors <- function(validated) {

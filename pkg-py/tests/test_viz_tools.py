@@ -362,7 +362,11 @@ class TestToolVisualize:
         assert str(result.error) == "first ggsql error\nsecond ggsql error"
 
     @pytest.mark.ggsql
-    def test_tool_rejects_invalid_layer_setting(self, data_source):
+    def test_tool_rejects_invalid_layer_without_running_sql(
+        self, data_source, monkeypatch
+    ):
+        executed = []
+        monkeypatch.setattr(data_source, "execute_query", executed.append)
         tool = tool_visualize(data_source, lambda _: None)
         result = tool.func(
             ggsql="SELECT x, y FROM test_data VISUALISE x, y DRAW point SETTING nope => 1",
@@ -371,6 +375,7 @@ class TestToolVisualize:
 
         assert result.error is not None
         assert "not 'nope'" in str(result.error)
+        assert executed == []
 
     @pytest.mark.ggsql
     def test_tool_reports_sql_error_in_query_with_place(self, data_source):

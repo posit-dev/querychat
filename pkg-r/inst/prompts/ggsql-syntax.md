@@ -72,15 +72,14 @@ DRAW geom_type
 |----------|-------|
 | Basic | `point`, `line`, `path`, `bar`, `area`, `tile`, `polygon`, `ribbon` |
 | Statistical | `histogram`, `density`, `smooth`, `boxplot`, `violin` |
-| Annotation | `text`, `label`, `segment`, `arrow`, `rule`, `rect`, `range` |
+| Annotation | `text`, `segment`, `arrow`, `rule`, `range` |
 
 - `path` is like `line` but preserves data order instead of sorting by x.
 - `tile` draws rectangles for heatmaps or range indicators. Map `x`/`y` for center (defaults to width/height of 1), or use `xmin`/`xmax`/`ymin`/`ymax` for explicit bounds.
 - `smooth` fits a trendline to data. Settings: `method` (`'nw'` default for kernel regression, `'ols'` for linear, `'tls'` for total least squares), `bandwidth`, `adjust`, `kernel`.
-- `text` (or `label`) renders text labels. Map `label` for the text content. Settings: `format` (template string for label formatting), `offset` (pixel offset as `(x, y)`). Labels containing `\n` are automatically split into multiple lines.
+- `text` renders text labels. Map `label` for the text content. Settings: `format` (template string for label formatting), `offset` (pixel offset as `(x, y)`). Labels containing `\n` are automatically split into multiple lines.
 - `arrow` draws arrows between two points. Requires `x`, `y`, `xend`, `yend` aesthetics.
 - `rule` draws full-span reference lines. Map a value to `y` for a horizontal line or `x` for a vertical line. Optionally map `slope` to create diagonal reference lines: `y = a + slope * x` (when `y` is mapped) or `x = a + slope * y` (when `x` is mapped).
-- `rect` draws rectangles. Pick 2 per axis from center (`x`/`y`), min (`xmin`/`ymin`), max (`xmax`/`ymax`), `width`, `height`. Or just map center (defaults to width/height of 1).
 - `range` displays interval marks. Requires `x`, `ymin`, `ymax` for vertical intervals, or `y`, `xmin`, `xmax` for horizontal intervals. Use it for confidence intervals, lollipops, and candlestick-style ranges. The `hinge` setting controls the width of the endpoint caps in points (default 10); set `hinge => null` to hide the hinges.
 - `segment` draws arbitrary connections between two points and requires `x`, `y`, `xend`, and `yend`.
 - `line` and `path` support continuously varying `linewidth`, `stroke`, and `opacity` aesthetics within groups.
@@ -224,8 +223,7 @@ SCALE size TO (1, 10)            -- numeric output range
 
 **VIA** — transformation:
 ```sql
-SCALE x VIA date                 -- date axis (auto-detected from Date columns)
-SCALE x VIA datetime             -- datetime axis
+SCALE x VIA date                 -- date axis from a DATE or 'YYYY-MM-DD' text (not timestamps)
 SCALE y VIA log10                -- base-10 logarithm
 SCALE y VIA sqrt                 -- square root
 ```
@@ -259,14 +257,20 @@ SCALE x VIA date RENAMING * => '{:time %b %Y}'     -- date label formatting
 
 ### Date/Time Axes
 
-Temporal transforms are auto-detected from column data types, including after `DATE_TRUNC`.
+For daily or coarser data, map a date (not a timestamp) and use `SCALE x VIA date`. Convert timestamps in the SELECT clause, including the result of `DATE_TRUNC`:
+
+- Most databases: cast to `DATE`, e.g. `CAST(DATE_TRUNC('month', order_date) AS DATE) AS month` (use your database's own truncation function).
+- SQLite: use `date(order_date, 'start of month')` or `date(order_date)`. Never `CAST(... AS DATE)`, which returns only the year.
+- Oracle: use `TO_CHAR(TRUNC(order_date, 'MM'), 'YYYY-MM-DD')`, since an Oracle `DATE` includes a time.
+
+For hourly or finer data, map the timestamp and omit `VIA date`, which is an error on timestamps. Label formatting is unreliable on timestamp axes.
 
 **Break intervals:**
 ```sql
-SCALE x SETTING breaks => 'month'        -- one break per month
-SCALE x SETTING breaks => '2 weeks'      -- every 2 weeks
-SCALE x SETTING breaks => '3 months'     -- quarterly
-SCALE x SETTING breaks => 'year'         -- yearly
+SCALE x VIA date SETTING breaks => 'month'        -- one break per month
+SCALE x VIA date SETTING breaks => '2 weeks'      -- every 2 weeks
+SCALE x VIA date SETTING breaks => '3 months'     -- quarterly
+SCALE x VIA date SETTING breaks => 'year'         -- yearly
 ```
 
 Valid units: `day`, `week`, `month`, `year` (for date); also `hour`, `minute`, `second` (for datetime/time).
@@ -275,7 +279,7 @@ Valid units: `day`, `week`, `month`, `year` (for date); also `hour`, `minute`, `
 ```sql
 SCALE x VIA date RENAMING * => '{:time %b %Y}'       -- "Jan 2024"
 SCALE x VIA date RENAMING * => '{:time %B %d, %Y}'   -- "January 15, 2024"
-SCALE x VIA date RENAMING * => '{:time %b %d}'        -- "Jan 15"
+SCALE x VIA date RENAMING * => '{:time %b %d}'       -- "Jan 15"
 ```
 
 ### PROJECT Clause
@@ -414,13 +418,12 @@ VISUALISE month AS x, sales AS y
 DRAW line
 DRAW point
 FACET region
-SCALE x VIA date
 ```
 
 **CTE with aggregation and date formatting:**
 ```sql
 WITH monthly AS (
-    SELECT DATE_TRUNC('month', order_date) as month, SUM(amount) as total
+    SELECT CAST(DATE_TRUNC('month', order_date) AS DATE) as month, SUM(amount) as total
     FROM orders GROUP BY 1
 )
 VISUALISE month AS x, total AS y FROM monthly
@@ -433,12 +436,12 @@ LABEL y => 'Revenue ($)'
 **Ribbon / confidence band:**
 ```sql
 WITH daily AS (
-    SELECT DATE_TRUNC('day', timestamp) as day,
+    SELECT CAST(DATE_TRUNC('day', timestamp) AS DATE) as day,
            AVG(temperature) as avg_temp,
            MIN(temperature) as min_temp,
            MAX(temperature) as max_temp
     FROM sensor_data
-    GROUP BY DATE_TRUNC('day', timestamp)
+    GROUP BY 1
 )
 VISUALISE day AS x FROM daily
 DRAW ribbon MAPPING min_temp AS ymin, max_temp AS ymax SETTING opacity => 0.3

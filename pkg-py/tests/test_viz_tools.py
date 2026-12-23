@@ -1,16 +1,23 @@
 """Tests for visualization tool functions."""
 
 import importlib.util
+import re
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import ggsql
 import narwhals.stable.v1 as nw
 import polars as pl
 import pytest
-from querychat._datasource import DataFrameSource
+import vl_convert
+from querychat._datasource import DataFrameSource, SQLAlchemySource
+from querychat._query_executor import DataSourceExecutor, DuckDBExecutor
 from querychat._system_prompt import QueryChatSystemPrompt
 from querychat._utils import read_prompt_template
+from querychat._viz_ggsql import ExecutorReader
 from querychat.tools import tool_visualize
 from querychat.types import VisualizeData, VisualizeResult
+from sqlalchemy import create_engine
 
 PROMPTS_DIR = Path(__file__).resolve().parents[1] / "src" / "querychat" / "prompts"
 
@@ -82,6 +89,153 @@ def test_ggsql_syntax_reference_does_not_teach_stale_column_casing_workaround():
 def test_ggsql_syntax_reference_does_not_repeat_charts_vs_tables_note():
     syntax = (PROMPTS_DIR / "ggsql-syntax.md").read_text()
     assert "**Charts vs Tables**" not in syntax
+
+
+def test_ggsql_syntax_reference_lists_only_real_geoms():
+    syntax = (PROMPTS_DIR / "ggsql-syntax.md").read_text()
+    table = syntax.split("**Geom types:**")[1].split("\n- ")[0]
+    geoms = re.findall(r"`(\w+)`", table)
+    assert "point" in geoms
+
+    unknown = [
+        geom
+        for geom in geoms
+        if any(
+            re.search("Parse error|not recognized", error["message"])
+            for error in ggsql.validate(
+                f"SELECT 1 AS x VISUALISE x DRAW {geom}"
+            ).errors()
+        )
+    ]
+    assert unknown == []
+
+
+def complete_examples():
+    syntax = (PROMPTS_DIR / "ggsql-syntax.md").read_text()
+    section = syntax.split("## Complete Examples")[1].split("## Important Notes")[0]
+    examples = re.findall(r"\*\*(.+?):\*\*\n```sql\n(.*?)```", section, re.DOTALL)
+    return [
+        pytest.param(query, id=name, marks=ggsql_bug_marks(query))
+        for name, query in examples
+    ]
+
+
+def ggsql_bug_marks(query: str) -> list[pytest.MarkDecorator]:
+    if "PLACE" in query:
+        reason = "ggsql.validate() rejects valid PLACE layers until a release has posit-dev/ggsql#634"
+    elif "DRAW text" in query or "TO polar" in query:
+        reason = "ggsql emits specs that Altair rejects (posit-dev/ggsql#660)"
+    else:
+        return []
+    return [pytest.mark.xfail(reason=reason)]
+
+
+@pytest.fixture
+def example_executor():
+    """Provide the tables that the syntax reference's examples query."""
+    n = 60
+    days = [date(2024, 1, 1) + timedelta(days=3 * i) for i in range(n)]
+    hours = [datetime(2024, 1, 1) + timedelta(hours=i) for i in range(n)]  # noqa: DTZ001
+    values = [float(i % 13) for i in range(n)]
+    groups = ["ABC"[i % 3] for i in range(n)]
+    tables = {
+        "sales": {
+            "date": days,
+            "year": [d.year for d in days],
+            "revenue": values,
+            "region": groups,
+        },
+        "orders": {"order_date": days, "amount": values},
+        "products": {"category": groups},
+        "cars": {"mpg": values, "hp": values[::-1], "cylinders": values},
+        "measurements": {"value": values, "category": groups},
+        "weather": {
+            "day": [i % 7 for i in range(n)],
+            "month": groups,
+            "temperature": values,
+            "temp": values,
+        },
+        "sensor_data": {"date": days, "timestamp": hours, "temperature": values},
+        "data": {"month": hours, "sales": values, "region": groups},
+        "penguins": {"bill_dep": values},
+    }
+    executor = DuckDBExecutor(
+        {
+            name: DataFrameSource(nw.from_native(pl.DataFrame(columns)), name)
+            for name, columns in tables.items()
+        }
+    )
+    yield executor
+    executor.cleanup()
+
+
+@pytest.fixture
+def allow_widgets_outside_session(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from ipywidgets.widgets.widget import Widget
+
+    monkeypatch.setattr("shinywidgets.register_widget", lambda _id, _w: None)
+    monkeypatch.setattr("shinywidgets.output_widget", lambda _id, **_kw: MagicMock())
+    # Must be AFTER shinywidgets patches above (importing shinywidgets resets this)
+    monkeypatch.setattr(Widget, "_widget_construction_callback", lambda _w: None)
+
+
+@pytest.mark.ggsql
+@pytest.mark.usefixtures("allow_widgets_outside_session")
+@pytest.mark.parametrize("query", complete_examples())
+def test_ggsql_syntax_reference_complete_examples_render(query, example_executor):
+    result = tool_visualize(example_executor, lambda _: None).func(
+        ggsql=query, title="Example"
+    )
+    assert result.error is None
+    assert isinstance(result.value, list), "PNG preview failed to render"
+
+
+def monthly_example() -> str:
+    syntax = (PROMPTS_DIR / "ggsql-syntax.md").read_text()
+    query = re.search(
+        r"\*\*CTE with aggregation and date formatting:\*\*\n```sql\n(.*?)```",
+        syntax,
+        re.DOTALL,
+    )
+    assert query is not None
+    return query[1]
+
+
+def render_svg(executor, query: str) -> str:
+    reader = ggsql.CachingReader(ExecutorReader(executor))
+    return vl_convert.vegalite_to_svg(
+        ggsql.VegaLiteWriter().render(reader.execute(query))
+    )
+
+
+@pytest.mark.ggsql
+def test_ggsql_syntax_reference_monthly_example_labels_months(example_executor):
+    """Label formats don't work on timestamp axes, so the example must use dates."""
+    assert "Feb 2024" in render_svg(example_executor, monthly_example())
+
+
+@pytest.mark.ggsql
+def test_ggsql_syntax_reference_monthly_example_labels_months_from_text(tmp_path):
+    """SQLite has no date type, so its dates reach ggsql as 'YYYY-MM-DD' text."""
+    engine = create_engine(f"sqlite:///{tmp_path / 'orders.db'}")
+    with engine.begin() as conn:
+        conn.exec_driver_sql("CREATE TABLE orders (order_date TIMESTAMP, amount REAL)")
+        conn.exec_driver_sql(
+            "INSERT INTO orders VALUES ('2024-01-10 09:30:00', 1), "
+            "('2024-02-10 09:30:00', 2), ('2024-03-10 09:30:00', 3)"
+        )
+    executor = DataSourceExecutor({"orders": SQLAlchemySource(engine, "orders")})
+    duckdb_month = "CAST(DATE_TRUNC('month', order_date) AS DATE)"
+    sqlite_month = "date(order_date, 'start of month')"
+    query = monthly_example()
+    assert duckdb_month in query
+    assert sqlite_month in (PROMPTS_DIR / "ggsql-syntax.md").read_text()
+
+    svg = render_svg(executor, query.replace(duckdb_month, sqlite_month))
+
+    assert "Feb 2024" in svg
 
 
 def test_main_prompt_render_includes_ggsql_reference(data_source):

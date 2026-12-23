@@ -1,5 +1,9 @@
 # querychat (development version)
 
+## Bug fixes
+
+* Charts over time periods (e.g. monthly totals) fail less often, since the LLM is now told to convert timestamps to dates.
+
 # querychat 0.4.2
 
 ## Improvements

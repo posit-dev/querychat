@@ -2,98 +2,98 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://posit-dev.github.io/querychat/py/reference/index.html</loc>
-    <lastmod>2026-12-23T19:35:26.079Z</lastmod>
+    <lastmod>2026-12-23T20:35:38.027Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/reference/express.QueryChat.html</loc>
-    <lastmod>2026-12-23T19:35:26.114Z</lastmod>
+    <lastmod>2026-12-23T20:35:38.071Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/reference/tools.tool_query.html</loc>
-    <lastmod>2026-12-23T19:35:26.133Z</lastmod>
+    <lastmod>2026-12-23T20:35:38.093Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/reference/types.DataFrameSource.html</loc>
-    <lastmod>2026-12-23T19:35:26.127Z</lastmod>
+    <lastmod>2026-12-23T20:35:38.087Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/reference/tools.tool_update_dashboard.html</loc>
-    <lastmod>2026-12-23T19:35:26.134Z</lastmod>
+    <lastmod>2026-12-23T20:35:38.095Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/reference/tools.tool_reset_dashboard.html</loc>
-    <lastmod>2026-12-23T19:35:26.134Z</lastmod>
+    <lastmod>2026-12-23T20:35:38.096Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/build.html</loc>
-    <lastmod>2026-12-23T19:34:52.427Z</lastmod>
+    <lastmod>2026-12-23T20:35:03.499Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/visualize.html</loc>
-    <lastmod>2026-12-23T19:34:52.439Z</lastmod>
+    <lastmod>2026-12-23T20:35:03.513Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/context.html</loc>
-    <lastmod>2026-12-23T19:34:52.427Z</lastmod>
+    <lastmod>2026-12-23T20:35:03.499Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/tools.html</loc>
-    <lastmod>2026-12-23T19:34:52.439Z</lastmod>
+    <lastmod>2026-12-23T20:35:03.513Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/build-gradio.html</loc>
-    <lastmod>2026-12-23T19:34:52.427Z</lastmod>
+    <lastmod>2026-12-23T20:35:03.499Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/build-dash.html</loc>
-    <lastmod>2026-12-23T19:34:52.427Z</lastmod>
+    <lastmod>2026-12-23T20:35:03.499Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/data-sources.html</loc>
-    <lastmod>2026-12-23T19:34:52.427Z</lastmod>
+    <lastmod>2026-12-23T20:35:03.499Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/CHANGELOG.html</loc>
-    <lastmod>2026-12-23T19:35:28.138Z</lastmod>
+    <lastmod>2026-12-23T20:35:40.053Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/build-streamlit.html</loc>
-    <lastmod>2026-12-23T19:34:52.427Z</lastmod>
+    <lastmod>2026-12-23T20:35:03.499Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/greet.html</loc>
-    <lastmod>2026-12-23T19:34:52.427Z</lastmod>
+    <lastmod>2026-12-23T20:35:03.499Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/build-intro.html</loc>
-    <lastmod>2026-12-23T19:34:52.427Z</lastmod>
+    <lastmod>2026-12-23T20:35:03.499Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/index.html</loc>
-    <lastmod>2026-12-23T19:34:52.439Z</lastmod>
+    <lastmod>2026-12-23T20:35:03.513Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/models.html</loc>
-    <lastmod>2026-12-23T19:34:52.439Z</lastmod>
+    <lastmod>2026-12-23T20:35:03.513Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/reference/tools.tool_visualize.html</loc>
-    <lastmod>2026-12-23T19:35:26.135Z</lastmod>
+    <lastmod>2026-12-23T20:35:38.097Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/reference/types.DataSource.html</loc>
-    <lastmod>2026-12-23T19:35:26.122Z</lastmod>
+    <lastmod>2026-12-23T20:35:38.081Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/reference/QueryChat.html</loc>
-    <lastmod>2026-12-23T19:35:26.100Z</lastmod>
+    <lastmod>2026-12-23T20:35:38.053Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/reference/types.SQLAlchemySource.html</loc>
-    <lastmod>2026-12-23T19:35:26.132Z</lastmod>
+    <lastmod>2026-12-23T20:35:38.092Z</lastmod>
   </url>
   <url>
     <loc>https://posit-dev.github.io/querychat/py/reference/types.ServerValues.html</loc>
-    <lastmod>2026-12-23T19:35:26.117Z</lastmod>
+    <lastmod>2026-12-23T20:35:38.074Z</lastmod>
   </url>
 </urlset>

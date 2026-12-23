@@ -113,7 +113,7 @@ class DuckDBExecutor(QueryExecutor):
             # Cache column names per table before lockdown
             self._table_columns: dict[str, list[str]] = {}
             for name in sources:
-                result = self._conn.sql(
+                result = self._conn.execute(
                     f"SELECT * FROM {quote_identifier(name)} LIMIT 0"
                 )
                 self._table_columns[name] = [desc[0] for desc in result.description]
@@ -145,8 +145,7 @@ class DuckDBExecutor(QueryExecutor):
         self, query: str, *, table_name: str, require_all_columns: bool = False
     ) -> None:
         check_query(query)
-        result = self._conn.sql(f"{query} LIMIT 1")
-        result.fetchall()  # relations are lazy; run it to surface runtime errors
+        result = self._conn.execute(f"{query} LIMIT 1")
 
         if require_all_columns:
             result_columns = {desc[0] for desc in result.description}
@@ -162,7 +161,9 @@ class DuckDBExecutor(QueryExecutor):
             self._conn.close()
 
     def get_column_metas(self, table_name: str) -> list[ColumnMeta]:
-        result = self._conn.sql(f"SELECT * FROM {quote_identifier(table_name)} LIMIT 0")
+        result = self._conn.execute(
+            f"SELECT * FROM {quote_identifier(table_name)} LIMIT 0"
+        )
         return [duckdb_column_meta(desc[0], desc[1]) for desc in result.description]
 
     def populate_column_stats(

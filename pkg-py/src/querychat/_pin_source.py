@@ -209,7 +209,7 @@ class PinSource(DataSource[nw.DataFrame]):
         self._conn = conn
 
         # Store column names for validation
-        result = self._conn.sql(f'SELECT * FROM "{effective_table_name}" LIMIT 0')
+        result = self._conn.execute(f'SELECT * FROM "{effective_table_name}" LIMIT 0')
         self._colnames = [desc[0] for desc in result.description]
 
     def _materialize_into(self, conn: duckdb.DuckDBPyConnection, table_name: str):
@@ -309,7 +309,7 @@ class PinSource(DataSource[nw.DataFrame]):
         return format_schema(self.table_name, metas)
 
     def get_column_metas(self) -> list[ColumnMeta]:
-        result = self._conn.sql(f'SELECT * FROM "{self.table_name}" LIMIT 0')
+        result = self._conn.execute(f'SELECT * FROM "{self.table_name}" LIMIT 0')
         return [duckdb_column_meta(desc[0], desc[1]) for desc in result.description]
 
     def populate_column_stats(

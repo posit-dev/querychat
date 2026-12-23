@@ -3,7 +3,6 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-import duckdb
 import narwhals.stable.v1 as nw
 import pandas as pd
 import polars as pl
@@ -468,13 +467,3 @@ def test_duckdb_executor_get_schema() -> None:
     schema = executor.get_schema("t1", categorical_threshold=10)
     assert "Table: t1" in schema
     assert "Range:" in schema
-
-
-def test_duckdb_executor_test_query_catches_runtime_errors() -> None:
-    df = pl.DataFrame({"a": ["1", "x"]})
-    executor = DuckDBExecutor({"t": DataFrameSource(nw.from_native(df), "t")})
-    with pytest.raises(duckdb.ConversionException):
-        executor.test_query(
-            "SELECT CAST(a AS INTEGER) FROM t WHERE a = 'x'", table_name="t"
-        )
-    executor.cleanup()

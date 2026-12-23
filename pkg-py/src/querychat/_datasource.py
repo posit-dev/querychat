@@ -145,12 +145,11 @@ def duckdb_column_stats(
         stats_query = (
             f"SELECT {', '.join(select_parts)} FROM {quote_identifier(table_name)}"
         )
-        rel = conn.sql(stats_query)
-        col_names_list = [desc[0] for desc in rel.description]
-        rows = rel.fetchall()
-        if not rows:
+        result = conn.execute(stats_query).fetchone()
+        if not result:
             return
-        stats = dict(zip(col_names_list, rows[0], strict=False))
+        col_names_list = [desc[0] for desc in conn.description]
+        stats = dict(zip(col_names_list, result, strict=False))
     except Exception:
         return
 
@@ -169,7 +168,7 @@ def duckdb_column_stats(
 
     try:
         for col in categorical_cols:
-            cat_result = conn.sql(
+            cat_result = conn.execute(
                 f'SELECT DISTINCT "{col.name}" FROM {quote_identifier(table_name)} '
                 f'WHERE "{col.name}" IS NOT NULL ORDER BY "{col.name}"'
             ).fetchall()
@@ -394,7 +393,7 @@ class DataFrameSource(DataSource[IntoDataFrameT]):
         return format_schema(self.table_name, metas)
 
     def get_column_metas(self) -> list[ColumnMeta]:
-        result = self._conn.sql(f'SELECT * FROM "{self.table_name}" LIMIT 0')
+        result = self._conn.execute(f'SELECT * FROM "{self.table_name}" LIMIT 0')
         return [duckdb_column_meta(desc[0], desc[1]) for desc in result.description]
 
     def populate_column_stats(

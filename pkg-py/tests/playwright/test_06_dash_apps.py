@@ -21,6 +21,8 @@ from typing import TYPE_CHECKING
 import pytest
 from playwright.sync_api import expect
 
+from .patterns import SQL_SURVIVED_FILTER
+
 if TYPE_CHECKING:
     from playwright.sync_api import Page
 
@@ -117,11 +119,9 @@ class Test06DashBasic:
         chat_input.fill("Show survivors only")
         chat_input.press("Enter")
 
-        # SQL should update with survived = 1
+        # SQL should filter to survivors
         sql_display = self.page.locator("#querychat-titanic-sql-display")
-        expect(sql_display).to_contain_text(
-            re.compile(r"WHERE.*survived.*=.*(1|TRUE)", re.IGNORECASE), timeout=60000
-        )
+        expect(sql_display).to_contain_text(SQL_SURVIVED_FILTER, timeout=60000)
 
     # ==================== Query Processing Tests ====================
 

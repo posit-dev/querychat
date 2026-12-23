@@ -21,6 +21,8 @@ from typing import TYPE_CHECKING
 import pytest
 from playwright.sync_api import expect
 
+from .patterns import SQL_SURVIVED_FILTER
+
 if TYPE_CHECKING:
     from playwright.sync_api import Page
 
@@ -109,11 +111,9 @@ class Test05GradioBasic:
         chat_input.fill("Show survivors only")
         chat_input.press("Enter")
 
-        # SQL should filter by survived = 1
+        # SQL should filter to survivors
         code = self.page.locator("code").first
-        expect(code).to_contain_text(
-            re.compile(r"WHERE.*survived.*=.*(1|TRUE)", re.IGNORECASE), timeout=60000
-        )
+        expect(code).to_contain_text(SQL_SURVIVED_FILTER, timeout=60000)
 
     def test_filter_first_class(self) -> None:
         """Filter for first class passengers."""

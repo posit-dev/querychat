@@ -145,6 +145,13 @@ duckdb::duckdb_read_csv(con, "my_table", "path/to/your/file.csv")
 
 Then you can connect to this database using the DuckDB example above.
 
+## Large tables {#large-tables}
+
+querychat describes database tables to the LLM without scanning them, so large tables don't slow down the start of a chat. To get the most out of them:
+
+- Provide a [data dictionary](context.html#data-dictionary) that lists the values and ranges of important columns. Otherwise, the LLM has to look them up with a query.
+- Set a statement timeout on your database connection, so that an expensive query fails instead of leaving users waiting. In Snowflake, for example, set [`STATEMENT_TIMEOUT_IN_SECONDS`](https://docs.snowflake.com/en/sql-reference/parameters#statement-timeout-in-seconds). querychat doesn't set a timeout itself.
+
 ## Pins
 
 You can pass a [pins](https://pins.rstudio.com/) board directly to `querychat()` with the pin name as `table_name`:

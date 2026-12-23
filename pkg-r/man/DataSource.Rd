@@ -74,7 +74,8 @@ MyDataSource <- R6::R6Class(
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{categorical_threshold}}{Maximum number of unique values for a text
-column to be considered categorical}
+column to be considered categorical. Only used by data frame and pin
+sources.}
     }
     \if{html}{\out{</div>}}
   }

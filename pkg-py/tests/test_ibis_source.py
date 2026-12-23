@@ -137,30 +137,20 @@ class TestIbisSourceGetSchema:
         for col in ["id", "name", "age", "salary", "department"]:
             assert f"- {col} (" in schema
 
-    def test_get_schema_numeric_ranges(self, ibis_table):
-        """Test that numeric columns include range information."""
+    def test_ibis_schema_has_names_and_types_only(self, ibis_table, monkeypatch):
         from querychat._datasource import IbisSource
 
-        source = IbisSource(ibis_table, "employees")
-        schema = source.get_schema(categorical_threshold=10)
-
-        # Age should have range (Ibis/DuckDB may return as float)
-        assert "Range: 25" in schema
-        assert "to 35" in schema
-        # Salary should have range
-        assert "Range: 50000.0 to 70000.0" in schema
-
-    def test_get_schema_categorical_values(self, ibis_table):
-        """Test that categorical columns show unique values."""
-        from querychat._datasource import IbisSource
+        def fail(self, *args, **kwargs):
+            raise AssertionError("should not query the table")
 
         source = IbisSource(ibis_table, "employees")
+        monkeypatch.setattr(ibis.Table, "execute", fail)
         schema = source.get_schema(categorical_threshold=10)
 
-        # Department has only 2 unique values, should be categorical
-        assert "Categorical values:" in schema
-        assert "'Engineering'" in schema
-        assert "'Sales'" in schema
+        for col in ["id", "name", "age", "salary", "department"]:
+            assert f"- {col} (" in schema
+        assert "Range:" not in schema
+        assert "Categorical values:" not in schema
 
 
 @xfail_ibis_duckdb2
@@ -289,131 +279,6 @@ class TestIbisSourceEdgeCases:
 
             executed = result.execute()
             assert len(executed) == 0
-        finally:
-            conn.disconnect()
-
-    def test_multiple_categorical_columns(self):
-        """Test schema with multiple categorical columns (UNION query path)."""
-        from querychat._datasource import IbisSource
-
-        conn = ibis.duckdb.connect()
-        try:
-            conn.create_table(
-                "multi_cat",
-                {
-                    "status": ["active", "inactive", "active"],
-                    "type": ["A", "B", "A"],
-                    "region": ["US", "EU", "US"],
-                    "value": [1, 2, 3],
-                },
-            )
-            table = conn.table("multi_cat")
-
-            source = IbisSource(table, "multi_cat")
-            schema = source.get_schema(categorical_threshold=10)
-
-            # All three text columns should be categorical
-            assert "'active'" in schema
-            assert "'inactive'" in schema
-            assert "'A'" in schema
-            assert "'B'" in schema
-            assert "'US'" in schema
-            assert "'EU'" in schema
-        finally:
-            conn.disconnect()
-
-    def test_no_categorical_columns(self):
-        """Test schema with only numeric columns (early return path)."""
-        from querychat._datasource import IbisSource
-
-        conn = ibis.duckdb.connect()
-        try:
-            conn.create_table(
-                "numeric_only",
-                {"x": [1, 2, 3], "y": [4.0, 5.0, 6.0], "z": [7, 8, 9]},
-            )
-            table = conn.table("numeric_only")
-
-            source = IbisSource(table, "numeric_only")
-            schema = source.get_schema(categorical_threshold=10)
-
-            assert "Categorical values:" not in schema
-            assert "Range:" in schema
-        finally:
-            conn.disconnect()
-
-    def test_column_with_all_nulls(self):
-        """Test schema handles columns with all NULL values."""
-        from querychat._datasource import IbisSource
-
-        conn = ibis.duckdb.connect()
-        try:
-            # Create table with NULL column using raw SQL
-            conn.raw_sql("""
-                CREATE TABLE nulls AS
-                SELECT NULL::VARCHAR as name, 1 as id
-                UNION ALL
-                SELECT NULL::VARCHAR, 2
-            """)
-            table = conn.table("nulls")
-
-            source = IbisSource(table, "nulls")
-            # Should not crash
-            schema = source.get_schema(categorical_threshold=10)
-            assert "name" in schema
-            assert "id" in schema
-        finally:
-            conn.disconnect()
-
-    def test_high_cardinality_text_not_categorical(self):
-        """Test that high-cardinality text columns are not listed as categorical."""
-        from querychat._datasource import IbisSource
-
-        conn = ibis.duckdb.connect()
-        try:
-            # Create 100 unique values
-            conn.create_table(
-                "high_card",
-                {
-                    "id": list(range(100)),
-                    "unique_str": [f"val_{i}" for i in range(100)],
-                },
-            )
-            table = conn.table("high_card")
-
-            source = IbisSource(table, "high_card")
-            # Threshold of 10 should exclude 100 unique values
-            schema = source.get_schema(categorical_threshold=10)
-
-            # unique_str should NOT have categorical values listed
-            assert "Categorical values:" not in schema
-        finally:
-            conn.disconnect()
-
-    def test_categorical_at_threshold_boundary(self):
-        """Test categorical detection at exact threshold boundary."""
-        from querychat._datasource import IbisSource
-
-        conn = ibis.duckdb.connect()
-        try:
-            # Create exactly 5 unique values
-            conn.create_table(
-                "boundary",
-                {
-                    "category": ["a", "b", "c", "d", "e", "a", "b"],
-                },
-            )
-            table = conn.table("boundary")
-
-            source = IbisSource(table, "boundary")
-
-            # At threshold=5, should be categorical
-            schema_at = source.get_schema(categorical_threshold=5)
-            assert "Categorical values:" in schema_at
-
-            # At threshold=4, should NOT be categorical
-            schema_below = source.get_schema(categorical_threshold=4)
-            assert "Categorical values:" not in schema_below
         finally:
             conn.disconnect()
 

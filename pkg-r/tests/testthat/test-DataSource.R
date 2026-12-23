@@ -55,8 +55,8 @@ describe("DataSource$get_schema()", {
     expect_match(schema, "Table: `test_table`")
     expect_match(schema, "id \\(INTEGER\\)")
     expect_match(schema, "name \\(TEXT\\)")
-
-    expect_match(schema, "- id \\(INTEGER\\)\\n  Range: 1 to 5")
+    expect_no_match(schema, "Range:")
+    expect_no_match(schema, "Categorical values:")
   })
 
   it("correctly reports min/max values for numeric columns", {

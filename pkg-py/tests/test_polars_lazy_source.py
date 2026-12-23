@@ -148,31 +148,22 @@ class TestPolarsLazySourceGetSchema:
         for col in ["id", "name", "age", "salary", "department"]:
             assert f"- {col} (" in schema
 
-    def test_get_schema_numeric_ranges(self, polars_lazy_df):
-        """Test that numeric columns include range information."""
+    def test_polars_lazy_schema_has_names_and_types_only(
+        self, polars_lazy_df, monkeypatch
+    ):
         from querychat._datasource import PolarsLazySource
 
-        nw_lf = nw.from_native(polars_lazy_df)
-        source = PolarsLazySource(nw_lf, "employees")
+        def fail(self, *args, **kwargs):
+            raise AssertionError("should not collect the data")
+
+        source = PolarsLazySource(nw.from_native(polars_lazy_df), "employees")
+        monkeypatch.setattr(pl.LazyFrame, "collect", fail)
         schema = source.get_schema(categorical_threshold=10)
 
-        # Age should have range
-        assert "Range: 25 to 35" in schema
-        # Salary should have range
-        assert "Range: 50000.0 to 70000.0" in schema
-
-    def test_get_schema_categorical_values(self, polars_lazy_df):
-        """Test that categorical columns show unique values."""
-        from querychat._datasource import PolarsLazySource
-
-        nw_lf = nw.from_native(polars_lazy_df)
-        source = PolarsLazySource(nw_lf, "employees")
-        schema = source.get_schema(categorical_threshold=10)
-
-        # Department has only 2 unique values, should be categorical
-        assert "Categorical values:" in schema
-        assert "'Engineering'" in schema
-        assert "'Sales'" in schema
+        for col in ["id", "name", "age", "salary", "department"]:
+            assert f"- {col} (" in schema
+        assert "Range:" not in schema
+        assert "Categorical values:" not in schema
 
 
 class TestPolarsLazySourceTestQuery:

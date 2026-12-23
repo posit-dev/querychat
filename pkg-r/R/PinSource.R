@@ -254,6 +254,7 @@ PinSource <- R6::R6Class(
     }
   ),
   private = list(
+    has_stats = TRUE,
     .pin_meta = NULL,
     .board = NULL,
     .name = NULL,

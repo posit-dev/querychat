@@ -38,7 +38,8 @@ DataFrameSource <- R6::R6Class(
   "DataFrameSource",
   inherit = DBISource,
   private = list(
-    conn = NULL
+    conn = NULL,
+    has_stats = TRUE
   ),
   public = list(
     #' @description

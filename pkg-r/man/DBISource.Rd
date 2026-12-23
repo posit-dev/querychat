@@ -113,7 +113,8 @@ string or a \code{\link[DBI:Id]{DBI::Id()}} object for tables in catalogs/schema
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{categorical_threshold}}{Maximum number of unique values for a text
-column to be considered categorical (default: 20)}
+column to be considered categorical (default: 20). Only used by data
+frame and pin sources; databases are described without scanning them.}
     }
     \if{html}{\out{</div>}}
   }

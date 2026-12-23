@@ -81,13 +81,11 @@ class ColumnSpec(BaseModel):
         Unit label (e.g. ``"kg"``, ``"USD"``), included in the schema view.
     values
         Valid values for the column, either a list (``[M, F, U]``) or a
-        value-to-label map (``{M: Male, F: Female}``). Replaces categorical
-        inference for this column — querychat will not query the data source
-        for distinct values when this is set. For the map form, the values
-        (keys) are used.
+        value-to-label map (``{M: Male, F: Female}``). Replaces the values
+        found in the data, if any. For the map form, the values (keys) are used.
     range
         Inclusive ``[min, max]`` bounds; either end may be ``None`` for an
-        open range. Replaces live min/max statistics queries when set.
+        open range. Replaces the range found in the data, if any.
     examples
         Representative sample values shown to the LLM as context.
     label
@@ -305,18 +303,13 @@ class DataDict(BaseModel):
     A data dictionary providing rich per-table and per-column metadata.
 
     Pass a ``DataDict`` to ``QueryChat`` (or load one from YAML via
-    :meth:`from_yaml`) to give the LLM better context about your data without
-    querying the data source for statistics at startup. Files must follow the
-    current `data-dict spec <https://data-dict.tidyverse.org/spec.html>`_.
+    :meth:`from_yaml`) to give the LLM better context about your data. For
+    databases, it's the only way to give the LLM values and ranges up front, since
+    querychat doesn't scan tables to find them. Files must follow the current
+    `data-dict spec <https://data-dict.tidyverse.org/spec.html>`_.
 
-    For columns listed in a ``DataDict``:
-
-    * ``values`` replaces categorical inference (no ``SELECT DISTINCT`` query).
-    * ``range`` replaces live min/max statistics queries.
-    * ``description`` is forwarded verbatim to the LLM's schema view.
-
-    Whatever the dictionary doesn't provide is filled in from the data source
-    where possible.
+    What the dictionary says takes precedence, and querychat fills in the rest
+    from the data source where possible.
 
     Parameters
     ----------

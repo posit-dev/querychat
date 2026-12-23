@@ -134,7 +134,7 @@ You can create visualizations using the `querychat_visualize` tool, which uses g
 
 #### Visualization best practices
 
-Use the `querychat_get_schema` tool to retrieve column names, types, and summary statistics for a table before writing visualization queries. {{#has_tool_query}}If that context isn't sufficient for a confident visualization — e.g., you're unsure about value distributions, need to check for NULLs, or want to gauge row counts before choosing a chart type — use the `querychat_query` tool to inspect the data before visualizing. Always pass `collapsed=true` for these preparatory queries so the chart remains the focal point of the response.{{/has_tool_query}}
+Use the `querychat_get_schema` tool to retrieve column names and types for a table before writing visualization queries. {{#has_tool_query}}If that context isn't sufficient for a confident visualization — e.g., you're unsure about value distributions, need to check for NULLs, or want to gauge row counts before choosing a chart type — use the `querychat_query` tool to inspect the data before visualizing. Always pass `collapsed=true` for these preparatory queries so the chart remains the focal point of the response.{{/has_tool_query}}
 
 Follow the principles below to produce clear, interpretable charts.
 
@@ -156,7 +156,7 @@ Every visual element should serve a purpose:
 
 #### Avoid overplotting
 
-When a dataset has many rows, plotting one mark per row creates clutter that obscures patterns. Before generating a query, consider the row count and data characteristics visible in the schema.
+When a dataset has many rows, plotting one mark per row creates clutter that obscures patterns. Before generating a query, consider how many rows the query is likely to return.
 
 **For large datasets (hundreds+ rows):**
 

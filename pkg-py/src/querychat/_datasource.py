@@ -340,7 +340,8 @@ class DataSource(ABC, Generic[IntoFrameT]):
         ----------
         categorical_threshold
             Maximum number of unique values for a text column to be considered
-            categorical
+            categorical. Only used by sources that gather column statistics
+            (data frames and pins).
 
         Returns
         -------
@@ -768,11 +769,6 @@ class SQLAlchemySource(DataSource[nw.DataFrame]):
             for col in self._columns_info
         ]
 
-    def populate_column_stats(
-        self, columns: list[ColumnMeta], categorical_threshold: int
-    ) -> None:
-        self._add_column_stats(columns, categorical_threshold)
-
     def lookup_values(
         self, column: str, *, search: str | None = None, limit: int
     ) -> list[str]:
@@ -847,86 +843,6 @@ class SQLAlchemySource(DataSource[nw.DataFrame]):
             sql_type = sa_type.__class__.__name__.upper()
 
         return ColumnMeta(name=name, sql_type=sql_type, kind=kind)
-
-    def _add_column_stats(
-        self,
-        columns: list[ColumnMeta],
-        categorical_threshold: int,
-    ) -> None:
-        """Add min/max/categories to column metadata using SQL queries."""
-        # Build aggregate expressions for stats query
-        select_parts = []
-        for col in columns:
-            if col.kind in ("numeric", "date"):
-                select_parts.append(f"MIN({col.name}) as {col.name}__min")
-                select_parts.append(f"MAX({col.name}) as {col.name}__max")
-            elif col.kind == "text":
-                select_parts.append(
-                    f"COUNT(DISTINCT {col.name}) as {col.name}__nunique"
-                )
-
-        if not select_parts:
-            return
-
-        # Execute stats query
-        stats = {}
-        try:
-            stats_query = text(
-                f"SELECT {', '.join(select_parts)} FROM {self.table_name}"
-            )
-            with self._get_connection() as conn:
-                result = conn.execute(stats_query).fetchone()
-                if result:
-                    stats = dict(zip(result._fields, result, strict=False))
-        except Exception:
-            return  # Fall back to no statistics if query fails
-
-        # Populate min/max for numeric/date columns
-        for col in columns:
-            if col.kind in ("numeric", "date"):
-                col.min_val = stats.get(f"{col.name}__min")
-                col.max_val = stats.get(f"{col.name}__max")
-
-        # Find text columns that qualify as categorical
-        categorical_cols = [
-            col
-            for col in columns
-            if col.kind == "text"
-            and (nunique := stats.get(f"{col.name}__nunique"))
-            and nunique <= categorical_threshold
-        ]
-
-        if not categorical_cols:
-            return
-
-        # Fetch categorical values in a single UNION query
-        self._fetch_categorical_values(categorical_cols)
-
-    def _fetch_categorical_values(self, columns: list[ColumnMeta]) -> None:
-        """Fetch unique values for categorical columns."""
-        union_parts = [
-            f"SELECT '{col.name}' as col_name, {col.name} as value "
-            f"FROM {self.table_name} WHERE {col.name} IS NOT NULL "
-            f"GROUP BY {col.name}"
-            for col in columns
-        ]
-
-        try:
-            query = text(" UNION ALL ".join(union_parts))
-            with self._get_connection() as conn:
-                results = conn.execute(query).fetchall()
-
-                # Group values by column
-                values_by_col: dict[str, list[str]] = {}
-                for col_name, value in results:
-                    values_by_col.setdefault(col_name, []).append(str(value))
-
-                # Assign to columns
-                for col in columns:
-                    if col.name in values_by_col:
-                        col.categories = sorted(set(values_by_col[col.name]))
-        except Exception:  # noqa: S110
-            pass  # Skip categorical values if query fails
 
     def execute_query(self, query: str) -> nw.DataFrame:
         """
@@ -1084,11 +1000,6 @@ class PolarsLazySource(DataSource["pl.LazyFrame"]):
             self._make_column_meta(name, dtype) for name, dtype in self._schema.items()
         ]
 
-    def populate_column_stats(
-        self, columns: list[ColumnMeta], categorical_threshold: int
-    ) -> None:
-        self._add_column_stats(columns, self._lf, categorical_threshold)
-
     def lookup_values(
         self, column: str, *, search: str | None = None, limit: int
     ) -> list[str]:
@@ -1231,59 +1142,6 @@ class PolarsLazySource(DataSource["pl.LazyFrame"]):
 
         return ColumnMeta(name=name, sql_type=sql_type, kind=kind)
 
-    @staticmethod
-    def _add_column_stats(
-        columns: list[ColumnMeta],
-        lf: pl.LazyFrame,
-        categorical_threshold: int,
-    ) -> None:
-        import polars as pl
-
-        # Build aggregation expressions based on column kinds
-        agg_exprs: list[pl.Expr] = []
-        for col in columns:
-            if col.kind in ("numeric", "date"):
-                agg_exprs.append(pl.col(col.name).min().alias(f"{col.name}__min"))
-                agg_exprs.append(pl.col(col.name).max().alias(f"{col.name}__max"))
-            elif col.kind == "text":
-                agg_exprs.append(
-                    pl.col(col.name).n_unique().alias(f"{col.name}__nunique")
-                )
-
-        if not agg_exprs:
-            return
-
-        # First scan: collect all aggregate statistics
-        stats = lf.select(agg_exprs).collect().row(0, named=True)
-
-        # Add min/max for numeric/date columns
-        for col in columns:
-            if col.kind in ("numeric", "date"):
-                col.min_val = stats.get(f"{col.name}__min")
-                col.max_val = stats.get(f"{col.name}__max")
-
-        # Find text columns that qualify as categorical
-        categorical_cols = [
-            col
-            for col in columns
-            if col.kind == "text"
-            and (nunique := stats.get(f"{col.name}__nunique"))
-            and nunique <= categorical_threshold
-        ]
-
-        if not categorical_cols:
-            return
-
-        # Second scan: batch collect unique values for all categorical columns
-        unique_exprs = [
-            pl.col(col.name).drop_nulls().unique().implode().alias(col.name)
-            for col in categorical_cols
-        ]
-        unique_row = lf.select(unique_exprs).collect().row(0, named=True)
-
-        for col in categorical_cols:
-            col.categories = unique_row[col.name]
-
 
 class IbisSource(DataSource["ibis.Table"]):
     """
@@ -1336,11 +1194,6 @@ class IbisSource(DataSource["ibis.Table"]):
         return [
             self._make_column_meta(name, dtype) for name, dtype in self._schema.items()
         ]
-
-    def populate_column_stats(
-        self, columns: list[ColumnMeta], categorical_threshold: int
-    ) -> None:
-        self._add_column_stats(columns, self._table, categorical_threshold)
 
     def lookup_values(
         self, column: str, *, search: str | None = None, limit: int
@@ -1414,75 +1267,6 @@ class IbisSource(DataSource["ibis.Table"]):
             sql_type = "TEXT"
 
         return ColumnMeta(name=name, sql_type=sql_type, kind=kind)
-
-    @staticmethod
-    def _add_column_stats(
-        columns: list[ColumnMeta],
-        table: ibis.Table,
-        categorical_threshold: int,
-    ) -> None:
-        """Add min/max/categories to column metadata using ibis aggregates."""
-        agg_exprs = []
-        for col in columns:
-            if col.kind in ("numeric", "date"):
-                agg_exprs.append(table[col.name].min().name(f"{col.name}__min"))
-                agg_exprs.append(table[col.name].max().name(f"{col.name}__max"))
-            elif col.kind == "text":
-                agg_exprs.append(table[col.name].nunique().name(f"{col.name}__nunique"))
-
-        if not agg_exprs:
-            return
-
-        stats_nw = as_narwhals(table.aggregate(agg_exprs).execute())
-        # Some backends return empty results for aggregations on empty tables
-        if stats_nw.shape[0] == 0:
-            return
-        stats = dict(zip(stats_nw.columns, stats_nw.row(0), strict=True))
-
-        for col in columns:
-            if col.kind in ("numeric", "date"):
-                col.min_val = stats.get(f"{col.name}__min")
-                col.max_val = stats.get(f"{col.name}__max")
-
-        categorical_cols = [
-            col
-            for col in columns
-            if col.kind == "text"
-            and (nunique := stats.get(f"{col.name}__nunique"))
-            and nunique <= categorical_threshold
-        ]
-
-        if not categorical_cols:
-            return
-
-        # Batch all categorical value queries into a single UNION query
-        import ibis
-
-        subqueries: list[ibis.Table] = []
-        for col in categorical_cols:
-            # Filter before projecting: the predicate must belong to the
-            # relation being filtered, else Snowflake (ibis >= 12) raises
-            # IntegrityError.
-            subq = (
-                table.filter(table[col.name].notnull())
-                .select(
-                    ibis.literal(col.name).name("_col_name"),
-                    table[col.name].cast("string").name("_value"),
-                )
-                .distinct()
-            )
-            subqueries.append(subq)
-
-        combined = ibis.union(*subqueries)
-
-        result_nw = as_narwhals(combined.execute())
-        for col in categorical_cols:
-            col_values = (
-                result_nw.filter(nw.col("_col_name") == col.name)
-                .get_column("_value")
-                .to_list()
-            )
-            col.categories = col_values
 
     def execute_query(self, query: str) -> ibis.Table:
         """

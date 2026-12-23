@@ -4,6 +4,8 @@
 
 * Data dictionaries now follow the current [data-dict spec](https://data-dict.tidyverse.org/spec.html): `tables` must be a list of tables each with a `name` field (previously a mapping of name to definition), column `range` is a two-element `[min, max]` list, and `values` may be a value-to-label map. Update older dictionary files accordingly; `data-dict validate-spec` (from the data-dict CLI) checks a file against the spec. Files in the older mapping format, or with a `$version` that is invalid or predates the first spec version, fail with a descriptive error; files declaring a newer `$version` warn at load time but are still read on a best-effort basis. (#316)
 
+* The schemas of `DBISource` and `TblSqlSource` no longer include value ranges and categorical values, since finding them required scanning the whole table. The LLM looks values up when it needs them, or you can provide them in a `data_dict`. Data frames and pins are unchanged.
+
 ## New features
 
 * Data dictionaries now support more of the [data-dict spec](https://data-dict.tidyverse.org/spec.html): table-level assertion `constraints`, column `label`, `time_zone`, and `examples`, and relationship `aliases`/`conflicts`. Labels from value-to-label maps are shown to the LLM alongside the raw values, so it can interpret codes without writing them into SQL incorrectly. Columns marked `display: restricted` are hidden from the schema card shown to users (the LLM still sees them, marked as restricted). (#316 follow-up)
@@ -23,6 +25,8 @@
 * `/handoff` now makes use of your `data_dict`. Previously, generated dashboards and reports didn't take its descriptions, values, or relationships into account.
 
 * Unquoted `Y`/`N`/`Yes`/`No`/`On`/`Off` in a data dictionary (e.g. `values: [Y, N]`) are now read as text. Previously they were read as booleans, so the LLM was told the column contained `'TRUE'` and `'FALSE'`.
+
+* Chats about large database tables no longer get stuck on "Fetch schemas", which could take many minutes.
 
 * Charts over time periods (e.g. monthly totals) fail less often, since the LLM is now told to convert timestamps to dates.
 

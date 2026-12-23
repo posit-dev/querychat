@@ -27,7 +27,10 @@ DBISource <- R6::R6Class(
   "DBISource",
   inherit = DataSource,
   private = list(
-    .conn = NULL
+    .conn = NULL,
+    # Whether schemas include ranges and values. Finding them scans the whole
+    # table, so only sources whose data is already local turn this on.
+    has_stats = FALSE
   ),
   public = list(
     #' @description
@@ -105,7 +108,8 @@ DBISource <- R6::R6Class(
     #' Get schema information for the database table
     #'
     #' @param categorical_threshold Maximum number of unique values for a text
-    #'   column to be considered categorical (default: 20)
+    #'   column to be considered categorical (default: 20). Only used by data
+    #'   frame and pin sources; databases are described without scanning them.
     #' @return A string describing the schema
     get_schema = function(categorical_threshold = 20, table_spec = NULL) {
       check_number_whole(categorical_threshold, min = 1)
@@ -113,7 +117,8 @@ DBISource <- R6::R6Class(
         private$.conn,
         self$table_name,
         categorical_threshold,
-        table_spec = table_spec
+        table_spec = table_spec,
+        stats = private$has_stats
       )
     },
 
@@ -126,7 +131,8 @@ DBISource <- R6::R6Class(
         private$.conn,
         self$table_name,
         categorical_threshold,
-        table_spec = table_spec
+        table_spec = table_spec,
+        stats = private$has_stats
       )
       list(
         text = format_schema_from_details(
@@ -322,13 +328,16 @@ column_classes_impl <- function(
 
 # Returns a list of named lists (one per column) with all schema metadata.
 # Used by both format_schema_from_details() (LLM text) and JSON serialization (UI).
+# `stats` controls whether to scan the table for ranges and values that
+# `table_spec` doesn't provide; it has no default so that every caller decides.
 build_column_details_impl <- function(
   conn,
   table_name,
   categorical_threshold = 20,
   columns = NULL,
   prep_query = identity,
-  table_spec = NULL
+  table_spec = NULL,
+  stats
 ) {
   check_function(prep_query)
 
@@ -349,16 +358,13 @@ build_column_details_impl <- function(
     spec <- documented[[col]]
     col_class <- col_classes[[col]]
     # Live stats would expose real values of restricted columns to the LLM
-    is_restricted <- identical(spec[["display"]], "restricted")
+    needs_stats <- stats && !identical(spec[["display"]], "restricted")
 
     if (col_class %in% RANGE_CLASSES) {
       numeric_columns <- c(numeric_columns, col)
-      # Spec `range` and `values` both replace live min/max stats, so skip
-      # the aggregates (a wasted scan on remote tables) when either is set.
+      # Spec `range` and `values` both replace live min/max stats
       if (
-        !is_restricted &&
-          is.null(spec[["range"]]) &&
-          is.null(spec[["values"]])
+        needs_stats && is.null(spec[["range"]]) && is.null(spec[["values"]])
       ) {
         select_parts <- c(
           select_parts,
@@ -378,7 +384,7 @@ build_column_details_impl <- function(
       }
     } else if (col_class %in% TEXT_CLASSES) {
       text_columns <- c(text_columns, col)
-      if (!is_restricted && is.null(spec[["values"]])) {
+      if (needs_stats && is.null(spec[["values"]])) {
         select_parts <- c(
           select_parts,
           paste0(
@@ -692,7 +698,8 @@ get_schema_impl <- function(
   categorical_threshold = 20,
   columns = NULL,
   prep_query = identity,
-  table_spec = NULL
+  table_spec = NULL,
+  stats
 ) {
   check_function(prep_query)
   details <- build_column_details_impl(
@@ -701,7 +708,8 @@ get_schema_impl <- function(
     categorical_threshold,
     columns = columns,
     prep_query = prep_query,
-    table_spec = table_spec
+    table_spec = table_spec,
+    stats = stats
   )
   format_schema_from_details(
     as.character(DBI::dbQuoteIdentifier(conn, table_name)),

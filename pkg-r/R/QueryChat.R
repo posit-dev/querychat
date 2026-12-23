@@ -390,6 +390,8 @@ QueryChat <- R6::R6Class(
     #'   LLM about what the data represents.
     #' @param categorical_threshold For text columns, the maximum number of
     #'   unique values to consider as a categorical variable. Default is 20.
+    #'   Only applies to data frames and pins, since databases are described
+    #'   without scanning their data.
     #' @param extra_instructions Optional additional instructions for the chat
     #'   model in plain text or Markdown. Can be a string or a file path.
     #' @param prompt_template Optional path to or string of a custom prompt
@@ -1528,7 +1530,9 @@ QueryChat <- R6::R6Class(
 #' @param tools Which querychat tools to include in the chat client.
 #' @param data_description Optional description of the data.
 #' @param categorical_threshold For text columns, the maximum number of unique
-#'   values to consider as a categorical variable. Default is 20.
+#'   values to consider as a categorical variable. Default is 20. Only applies
+#'   to data frames and pins, since databases are described without scanning
+#'   their data.
 #' @param extra_instructions Optional additional instructions for the chat model.
 #' @param prompt_template Optional path to or string of a custom prompt template.
 #' @param data_dict Optional data dictionary. A path to a YAML file or a list of paths.

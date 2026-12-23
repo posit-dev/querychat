@@ -113,6 +113,62 @@ test_that("DBISource$cleanup() leaves the caller's connection open", {
   expect_equal(nrow(source$get_data()), 5L)
 })
 
+describe("DBISource schemas", {
+  it("describe the table without scanning it", {
+    db <- local_sqlite_connection(new_test_df())
+    source <- DBISource$new(db$conn, "test_table")
+    local_mocked_bindings(
+      dbGetQuery = function(...) stop("should not query"),
+      .package = "DBI"
+    )
+
+    for (schema in list(
+      source$get_schema(),
+      source$get_schema_result()$text
+    )) {
+      expect_match(schema, "- id \\(INTEGER\\)")
+      expect_match(schema, "- name \\(TEXT\\)")
+      expect_no_match(schema, "Range:")
+      expect_no_match(schema, "Categorical values:")
+    }
+  })
+
+  it("include ranges and values from a data dictionary", {
+    db <- local_sqlite_connection(new_test_df())
+    source <- DBISource$new(db$conn, "test_table")
+    schema <- source$get_schema(
+      table_spec = list(
+        columns = list(
+          list(name = "id", range = list(1, 9)),
+          list(name = "name", values = list("a", "b"))
+        )
+      )
+    )
+
+    expect_match(schema, "Range: 1 to 9", fixed = TRUE)
+    expect_match(schema, "Categorical values: 'a', 'b'", fixed = TRUE)
+  })
+
+  it("still include ranges for data frames in either engine", {
+    for (engine in c("duckdb", "sqlite")) {
+      source <- local_data_frame_source(new_test_df(), engine = engine)
+      expect_match(source$get_schema(), "Range: 1 to 5", fixed = TRUE)
+    }
+  })
+
+  it("still include ranges for a one-row data frame among several tables", {
+    skip_if_not_installed("duckdb")
+    executor <- build_query_executor(list(
+      one = local_data_frame_source(data.frame(id = 7L), "one"),
+      two = local_data_frame_source(new_test_df(), "two")
+    ))
+    withr::defer(executor$cleanup())
+
+    schema <- executor$get_schema("one", 20)
+    expect_match(schema, "Range: 7 to 7", fixed = TRUE)
+  })
+})
+
 describe("DBISource$fetch_rows()", {
   it("returns the first rows in order and checks the query", {
     db <- local_sqlite_connection(new_test_df())

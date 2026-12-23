@@ -15,7 +15,7 @@ knitr::opts_chunk$set(
 )
 ```
 
-querychat automatically gathers schema information about your tables — column names, types, numerical ranges, and categorical values — and makes it available to the LLM on demand via the `querychat_get_schema` [tool](tools.html#schema-retrieval). The LLM calls this tool before writing SQL to understand the structure of the tables it's querying.
+querychat automatically gathers schema information about your tables — column names and types, plus numerical ranges and categorical values for data frames and pins — and makes it available to the LLM on demand via the `querychat_get_schema` [tool](tools.html#schema-retrieval). The LLM calls this tool before writing SQL to understand the structure of the tables it's querying.
 
 Importantly, we are **not** sending your whole dataset to the LLM and asking it to do complicated math. The LLM mainly needs to understand the structure and schema of your data in order to write SQL queries, and [looks up](tools.html#value-lookup) specific values when it needs them.
 
@@ -110,12 +110,14 @@ Each entry under `tables` describes one table. Its `name` must match the table n
   - `description`: What this column means in plain English
   - `details`: Optional longer notes about the column
   - `values`: For `enum` columns, the possible values — a list, or a value-to-label map (e.g. `{M: Male, F: Female}`)
-  - `range`: Optional `[min, max]` bounds. Either end may be left open with the `-.inf`/`.inf` sentinels (or `null`) — if you leave a bound open, describe the range in prose in the column's `description`. Replaces live min/max queries for the column
+  - `range`: Optional `[min, max]` bounds. Either end may be left open with the `-.inf`/`.inf` sentinels (or `null`) — if you leave a bound open, describe the range in prose in the column's `description`. Used instead of the range found in the data
   - `label` / `time_zone`: Optional display title, and time zone for `datetime` columns — both included in the schema the LLM sees
   - `examples`: Optional sample values (up to 5 are shown)
   - `display`: Set to `restricted` for sensitive columns. The column is hidden from the schema card shown to users, and the LLM is told not to display it. This is guidance, not access control: the LLM can still query the column, and it still appears in the dashboard's data table. To keep a column fully private, remove it from the data you pass to querychat
 
-You don't need to document everything. What you write takes precedence, and querychat fills in the rest from the data: any columns you don't list, and the values or range of columns that you list without them. If you document a column that isn't in the table, the LLM is told not to expect it.
+You don't need to document everything. What you write takes precedence, and querychat fills in the rest from the data: any columns you don't list and, for data frames and pins, the values or range of columns that you list without them. If you document a column that isn't in the table, the LLM is told not to expect it.
+
+For databases, querychat doesn't scan your data to find values and ranges. Listing them for the columns that users often filter on saves the LLM from having to look them up. If a table keeps growing, leave the upper end of a date's `range` open, so the LLM looks up the latest date instead of trusting an old one.
 
 #### Relationships
 

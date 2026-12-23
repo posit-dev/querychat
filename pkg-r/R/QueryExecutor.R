@@ -162,7 +162,8 @@ DuckDBExecutor <- R6::R6Class(
         private$conn,
         table_name,
         categorical_threshold,
-        table_spec = table_spec
+        table_spec = table_spec,
+        stats = TRUE
       )
     },
 
@@ -175,7 +176,8 @@ DuckDBExecutor <- R6::R6Class(
         private$conn,
         table_name,
         categorical_threshold,
-        table_spec = table_spec
+        table_spec = table_spec,
+        stats = TRUE
       )
       list(
         text = format_schema_from_details(

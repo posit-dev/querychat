@@ -43,7 +43,8 @@ DataSource <- R6::R6Class(
     #' Get schema information about the table
     #'
     #' @param categorical_threshold Maximum number of unique values for a text
-    #'   column to be considered categorical
+    #'   column to be considered categorical. Only used by data frame and pin
+    #'   sources.
     #' @return A string containing schema information formatted for LLM prompts
     get_schema = function(categorical_threshold = 20, table_spec = NULL) {
       cli::cli_abort(

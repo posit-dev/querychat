@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * `DataDict` now follows the current [data-dict spec](https://data-dict.tidyverse.org/spec.html): `tables` is a list of tables each with a `name` field (previously a mapping of name to definition), column `range` is a two-element `[min, max]` list, `values` may be a value-to-label map, and `constraints` may include assertion objects. Files written in the older mapping format, or with a `$version` that is invalid or predates the first spec version, fail with a descriptive error explaining how to update. Files declaring a `$version` newer than the spec version querychat understands are still read on a best-effort basis (unknown fields are ignored), with a warning. (#316)
 
+* The schemas of SQLAlchemy, Ibis, and Polars LazyFrame sources no longer include value ranges and categorical values, since finding them required scanning the whole table. The LLM looks values up when it needs them, or you can provide them in a `data_dict`. Data frames and pins are unchanged.
+
 * querychat now requires Python 3.11 or later, matching duckdb 2.0.
 
 ### Bug fixes
@@ -36,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * When you document a column without giving its `values` or `range`, the LLM still sees the ones found in the data. Previously, adding just a `description` hid them.
 
 * Unquoted `Yes`/`No`/`On`/`Off` in a data dictionary (e.g. `values: [Yes, No]`) are now read as text. Previously they were read as booleans, so the LLM was told the column contained `'True'` and `'False'`.
+
+* Chats about large database tables no longer get stuck on "Fetch schemas", which could take many minutes.
 
 * With Ibis tables, each query the LLM runs is now executed once instead of three times.
 

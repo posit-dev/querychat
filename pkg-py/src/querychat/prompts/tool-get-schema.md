@@ -1,6 +1,6 @@
 Retrieve full column details for a table
 
-Returns column names, types, value ranges, categorical values, and descriptions for the specified table.
+Returns column names, types, and descriptions, plus value ranges and categorical values where available, for the specified table.
 
 **When to use this tool:**
 
@@ -15,4 +15,4 @@ table_name
 Returns
 -------
 :
-    Full column details for the specified table, including column names, types, value ranges, categorical values, and descriptions.
+    Full column details for the specified table, including column names, types, and descriptions, plus value ranges and categorical values where available.

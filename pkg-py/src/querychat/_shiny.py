@@ -162,7 +162,8 @@ class QueryChat(QueryChatBase[IntoFrameT]):
         - `{{extra_instructions}}`: Any additional instructions provided
     categorical_threshold
         Threshold for determining if a column is categorical based on number of
-        unique values.
+        unique values. Only applies to data frames and pins, since other sources are
+        described without scanning their data.
     data_description
         Optional plain-text or Markdown description of the data, as a string or
         file path. Superseded by ``data_dict`` for new code.
@@ -906,7 +907,8 @@ class QueryChatExpress(QueryChatBase[IntoFrameT]):
         - `{{extra_instructions}}`: Any additional instructions provided
     categorical_threshold
         Threshold for determining if a column is categorical based on number of
-        unique values.
+        unique values. Only applies to data frames and pins, since other sources are
+        described without scanning their data.
     data_description
         Optional plain-text or Markdown description of the data, as a string or
         file path. Superseded by ``data_dict`` for new code.

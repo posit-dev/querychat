@@ -110,7 +110,7 @@ def tool_get_schema(
         List of valid table names.
     categorical_threshold
         Maximum number of unique values before a text column is treated as
-        free-form rather than categorical.
+        free-form rather than categorical. Only applies to data frames and pins.
 
     Returns
     -------

@@ -221,7 +221,9 @@ LLM from seeing any of the data in your dataset. The legacy name
 Markdown. Can be a string or a file path. This provides context to the
 LLM about what the data represents.}
       \item{\code{categorical_threshold}}{For text columns, the maximum number of
-unique values to consider as a categorical variable. Default is 20.}
+unique values to consider as a categorical variable. Default is 20.
+Only applies to data frames and pins, since databases are described
+without scanning their data.}
       \item{\code{extra_instructions}}{Optional additional instructions for the chat
 model in plain text or Markdown. Can be a string or a file path.}
       \item{\code{prompt_template}}{Optional path to or string of a custom prompt

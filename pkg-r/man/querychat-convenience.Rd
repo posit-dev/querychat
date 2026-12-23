@@ -61,7 +61,9 @@ connection).}
 \item{data_description}{Optional description of the data.}
 
 \item{categorical_threshold}{For text columns, the maximum number of unique
-values to consider as a categorical variable. Default is 20.}
+values to consider as a categorical variable. Default is 20. Only applies
+to data frames and pins, since databases are described without scanning
+their data.}
 
 \item{extra_instructions}{Optional additional instructions for the chat model.}
 

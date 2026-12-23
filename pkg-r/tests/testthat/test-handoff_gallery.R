@@ -343,3 +343,13 @@ describe("extract_handoff_gallery_items()", {
     )
   })
 })
+
+test_that("handoff_query_result_df() reads rows from truncated results", {
+  rows <- data.frame(x = 1:2, y = c("a", "b"))
+  value <- jsonlite::toJSON(
+    list(rows = rows, note = "Only the first 50 rows"),
+    dataframe = "rows",
+    auto_unbox = TRUE
+  )
+  expect_equal(handoff_query_result_df(as.character(value)), rows)
+})

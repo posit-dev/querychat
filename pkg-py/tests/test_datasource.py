@@ -14,6 +14,7 @@ from querychat._datasource import (
 from querychat._utils import UnsafeQueryError, check_query
 from querychat.types import MissingColumnsError
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import CursorResult
 
 
 @pytest.fixture
@@ -629,3 +630,21 @@ def test_format_schema_new_annotations() -> None:
     assert "  Examples: W, R, W, R, W … (2 more)" in text
     assert "[restricted: do not display in user-facing output]" in text
     assert "  Time zone: America/Chicago" in text
+
+
+def test_sqlalchemy_fetch_rows(test_db_engine, monkeypatch):
+    def fail(self):
+        raise AssertionError("should not fetch every row")
+
+    source = SQLAlchemySource(test_db_engine, "test_table")
+    monkeypatch.setattr(CursorResult, "fetchall", fail)
+
+    result = source.fetch_rows("SELECT id FROM test_table ORDER BY id DESC", 3)
+    assert result.rows() == [(8,), (7,), (6,)]
+
+    empty = source.fetch_rows("SELECT id, name FROM test_table WHERE 1=0", 3)
+    assert empty.columns == ["id", "name"]
+    assert empty.shape[0] == 0
+
+    with pytest.raises(UnsafeQueryError):
+        source.fetch_rows("DROP TABLE test_table", 3)

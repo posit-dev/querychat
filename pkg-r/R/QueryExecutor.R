@@ -19,6 +19,12 @@ QueryExecutor <- R6::R6Class(
         class = "not_implemented_error"
       )
     },
+    fetch_rows = function(query, n) {
+      cli::cli_abort(
+        "{.fn fetch_rows} must be implemented by subclass",
+        class = "not_implemented_error"
+      )
+    },
     get_db_type = function() {
       cli::cli_abort(
         "{.fn get_db_type} must be implemented by subclass",
@@ -102,9 +108,7 @@ DuckDBExecutor <- R6::R6Class(
     test_query = function(query, table_name, require_all_columns = FALSE) {
       check_query(query)
 
-      rs <- DBI::dbSendQuery(private$conn, query)
-      df <- DBI::dbFetch(rs, n = 1)
-      DBI::dbClearResult(rs)
+      df <- fetch_rows_impl(private$conn, query, 1)
 
       if (require_all_columns) {
         result_columns <- names(df)
@@ -124,6 +128,11 @@ DuckDBExecutor <- R6::R6Class(
       }
 
       df
+    },
+
+    fetch_rows = function(query, n) {
+      check_query(query)
+      fetch_rows_impl(private$conn, query, n)
     },
 
     get_db_type = function() "DuckDB",
@@ -193,6 +202,10 @@ DataSourceExecutor <- R6::R6Class(
         query,
         require_all_columns = require_all_columns
       )
+    },
+
+    fetch_rows = function(query, n) {
+      private$primary$fetch_rows(query, n)
     },
 
     get_db_type = function() {

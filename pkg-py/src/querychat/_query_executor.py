@@ -17,7 +17,7 @@ from ._datasource import (
     duckdb_lock_down,
     quote_identifier,
 )
-from ._utils import check_query
+from ._utils import as_narwhals, check_query
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -51,6 +51,10 @@ class QueryExecutor(ABC):
     def test_query(
         self, query: str, *, table_name: str, require_all_columns: bool = False
     ) -> None: ...
+
+    def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
+        """Run a query and return at most its first ``limit`` rows."""
+        return as_narwhals(self.execute_query(query)).head(limit)
 
     @abstractmethod
     def get_db_type(self) -> str: ...
@@ -140,9 +144,11 @@ class DuckDBExecutor(QueryExecutor):
     ) -> None:
         check_query(query)
         result = self._conn.execute(f"{query} LIMIT 1")
+        result_columns = {desc[0] for desc in result.description}
+        # duckdb 2 blocks the connection until every row is fetched
+        result.fetchall()
 
         if require_all_columns:
-            result_columns = {desc[0] for desc in result.description}
             self._validate_missing_columns(
                 result_columns, self._table_columns[table_name]
             )
@@ -198,6 +204,9 @@ class PolarsSQLExecutor(QueryExecutor):
                 result_columns, self._table_columns[table_name]
             )
 
+    def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
+        return as_narwhals(self.execute_query(query).head(limit))
+
     def get_db_type(self) -> str:
         return "Polars"
 
@@ -235,6 +244,9 @@ class DataSourceExecutor(QueryExecutor):
         self._data_sources[table_name].test_query(
             query, require_all_columns=require_all_columns
         )
+
+    def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
+        return self._primary.fetch_rows(query, limit)
 
     def get_db_type(self) -> str:
         return self._primary.get_db_type()

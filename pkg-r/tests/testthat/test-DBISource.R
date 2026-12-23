@@ -112,3 +112,22 @@ test_that("DBISource$cleanup() leaves the caller's connection open", {
   expect_true(DBI::dbIsValid(db$conn))
   expect_equal(nrow(source$get_data()), 5L)
 })
+
+describe("DBISource$fetch_rows()", {
+  it("returns the first rows in order and checks the query", {
+    db <- local_sqlite_connection(new_test_df())
+    source <- DBISource$new(db$conn, "test_table")
+
+    result <- source$fetch_rows("SELECT id FROM test_table ORDER BY id DESC", 2)
+    expect_equal(result$id, c(5, 4))
+    expect_error(source$fetch_rows("DROP TABLE test_table", 2))
+  })
+
+  it("leaves the connection usable after an error", {
+    db <- local_sqlite_connection(new_test_df())
+    source <- DBISource$new(db$conn, "test_table")
+
+    expect_error(source$fetch_rows("SELECT nope FROM test_table", 2))
+    expect_no_warning(DBI::dbGetQuery(db$conn, "SELECT 1"))
+  })
+})

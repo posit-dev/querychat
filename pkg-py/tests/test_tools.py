@@ -348,9 +348,7 @@ def test_schema_card_hides_restricted_columns() -> None:
 
     cols = [
         ColumnMeta(name="id", sql_type="INTEGER", kind="numeric"),
-        ColumnMeta(
-            name="ssn", sql_type="STRING", kind="text", display="restricted"
-        ),
+        ColumnMeta(name="ssn", sql_type="STRING", kind="text", display="restricted"),
     ]
     html = str(_schema_table(cols))
     assert "id" in html

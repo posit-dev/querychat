@@ -647,9 +647,10 @@ describe("tool_get_schema()", {
     # Open-ended ranges keep their known bound
     expect_match(text, "Range: 1 to ?", fixed = TRUE)
     expect_match(text, "Range: ? to 5", fixed = TRUE)
-    # Map-form values render the values (keys), not the labels
+    # Map-form values keep the values (keys) as categories; labels are
+    # rendered separately as a `Labels:` annotation
     expect_match(text, "Categorical values: 'A', 'B'", fixed = TRUE)
-    expect_false(grepl("Alpha", text, fixed = TRUE))
+    expect_match(text, "Labels: A=Alpha, B=Beta", fixed = TRUE)
     # Assertion objects render as 'assert (description)' alongside barewords
     expect_match(text, "grp <> '' (Non-empty)", fixed = TRUE)
     expect_match(text, "required", fixed = TRUE)

@@ -144,9 +144,8 @@ class QueryChat(QueryChatBase[IntoFrameT]):
         A :class:`~querychat.DataDict` instance, or a path (``str`` or
         ``pathlib.Path``) to a YAML file, that provides rich per-table and
         per-column metadata. When set, documented columns use the dict's
-        ``values``, ``range``, and ``description`` fields instead of querying
-        the data source for statistics, which speeds up schema generation and
-        improves LLM context. Supersedes ``data_description``.
+        ``values``, ``range``, and ``description`` fields, and querychat fills
+        in what it can for the rest. Supersedes ``data_description``.
     extra_instructions
         Additional instructions for the chat model. If a pathlib.Path object is
         passed, querychat will read the contents of the path into a string with
@@ -163,7 +162,8 @@ class QueryChat(QueryChatBase[IntoFrameT]):
         - `{{extra_instructions}}`: Any additional instructions provided
     categorical_threshold
         Threshold for determining if a column is categorical based on number of
-        unique values.
+        unique values. Only applies to data frames and pins, since other sources are
+        described without scanning their data.
     data_description
         Optional plain-text or Markdown description of the data, as a string or
         file path. Superseded by ``data_dict`` for new code.
@@ -888,9 +888,8 @@ class QueryChatExpress(QueryChatBase[IntoFrameT]):
         A :class:`~querychat.DataDict` instance, or a path (``str`` or
         ``pathlib.Path``) to a YAML file, that provides rich per-table and
         per-column metadata. When set, documented columns use the dict's
-        ``values``, ``range``, and ``description`` fields instead of querying
-        the data source for statistics, which speeds up schema generation and
-        improves LLM context. Supersedes ``data_description``.
+        ``values``, ``range``, and ``description`` fields, and querychat fills
+        in what it can for the rest. Supersedes ``data_description``.
     extra_instructions
         Additional instructions for the chat model. If a pathlib.Path object is
         passed, querychat will read the contents of the path into a string with
@@ -907,7 +906,8 @@ class QueryChatExpress(QueryChatBase[IntoFrameT]):
         - `{{extra_instructions}}`: Any additional instructions provided
     categorical_threshold
         Threshold for determining if a column is categorical based on number of
-        unique values.
+        unique values. Only applies to data frames and pins, since other sources are
+        described without scanning their data.
     data_description
         Optional plain-text or Markdown description of the data, as a string or
         file path. Superseded by ``data_dict`` for new code.

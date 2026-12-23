@@ -101,8 +101,8 @@ TblSqlSource <- R6::R6Class(
     #' @description
     #' Get schema information about the table
     #'
-    #' @param categorical_threshold Maximum number of unique values for a text
-    #'   column to be considered categorical
+    #' @param categorical_threshold Not used: the table is described without
+    #'   scanning it.
     #' @return A string containing schema information formatted for LLM prompts
     get_schema = function(categorical_threshold = 20, table_spec = NULL) {
       get_schema_impl(
@@ -111,7 +111,8 @@ TblSqlSource <- R6::R6Class(
         categorical_threshold,
         columns = colnames(private$tbl),
         prep_query = self$prep_query,
-        table_spec = table_spec
+        table_spec = table_spec,
+        stats = private$has_stats
       )
     },
 
@@ -125,7 +126,8 @@ TblSqlSource <- R6::R6Class(
         categorical_threshold,
         columns = colnames(private$tbl),
         prep_query = self$prep_query,
-        table_spec = table_spec
+        table_spec = table_spec,
+        stats = private$has_stats
       )
       list(
         text = format_schema_from_details(

@@ -395,3 +395,20 @@ test_that("TblSqlSource$cleanup() leaves the caller's connection open", {
 
   expect_true(DBI::dbIsValid(conn))
 })
+
+test_that("TblSqlSource schemas have names and types only", {
+  skip_if_not_installed("dbplyr")
+  skip_if_not_installed("dplyr")
+  db <- local_sqlite_connection(new_test_df())
+  source <- TblSqlSource$new(dplyr::tbl(db$conn, "test_table"))
+  local_mocked_bindings(
+    dbGetQuery = function(...) stop("should not query"),
+    .package = "DBI"
+  )
+
+  for (schema in list(source$get_schema(), source$get_schema_result()$text)) {
+    expect_match(schema, "- id \\(INTEGER\\)")
+    expect_no_match(schema, "Range:")
+    expect_no_match(schema, "Categorical values:")
+  }
+})

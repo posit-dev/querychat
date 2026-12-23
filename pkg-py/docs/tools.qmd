@@ -15,9 +15,11 @@ querychat provides the LLM access to four tool groups:
 
 ## Schema retrieval {#schema-retrieval}
 
-Before writing any SQL query, the LLM calls the `querychat_get_schema` tool to retrieve column names, types, value ranges, and descriptions for a specific table. This on-demand approach means the LLM only fetches schema for the tables it actually needs, keeping the system prompt lean and startup fast — especially when working with [multiple tables](build.qmd#multiple-tables) or large databases.
+Before writing any SQL query, the LLM calls the `querychat_get_schema` tool to retrieve column names, types, and descriptions for a specific table. This on-demand approach means the LLM only fetches schema for the tables it actually needs, keeping the system prompt lean and startup fast — especially when working with [multiple tables](build.qmd#multiple-tables) or large databases.
 
 If you've provided a [data dictionary](context.qmd#data-dictionary), the schema response includes what it says about the table and its columns, along with the relationships that involve it. querychat fills in what the dictionary leaves out.
+
+For data frames and [pins](data-sources.qmd#pins), the schema also includes the range of each numeric and date column, and the values of text columns with few unique values. Other sources (SQLAlchemy, Ibis, and Polars LazyFrames) are described without scanning their data, so their schema only includes ranges and values that you provide in a data dictionary.
 
 This tool is always registered and cannot be disabled.
 

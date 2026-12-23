@@ -116,8 +116,8 @@ string, or will be inferred from the \code{tbl} argument, if possible.}
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{categorical_threshold}}{Maximum number of unique values for a text
-column to be considered categorical}
+      \item{\code{categorical_threshold}}{Not used: the table is described without
+scanning it.}
     }
     \if{html}{\out{</div>}}
   }

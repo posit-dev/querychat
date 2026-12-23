@@ -19,6 +19,13 @@ if TYPE_CHECKING:
 
 YAML_BOOL_TAG = "tag:yaml.org,2002:bool"
 
+DEFINITIONS_HEADING = (
+    "Definitions (named calculations, not columns). When a request matches one, "
+    "use its expression instead of writing your own, translated to this database's "
+    "SQL if needed. Expressions can refer to other definitions by name; replace "
+    "those names with their expressions, in parentheses:"
+)
+
 
 class ConstraintAssertion(BaseModel):
     """
@@ -142,6 +149,54 @@ class ColumnSpec(BaseModel):
         return v
 
 
+class DefinitionSpec(BaseModel):
+    """
+    A named calculation on a table, such as a metric or a filter.
+
+    The LLM is shown the expression and writes the SQL itself, so this is
+    guidance rather than a guarantee that the expression is applied exactly.
+
+    Parameters
+    ----------
+    name
+        Name of the definition. Not a column in the table.
+    expr
+        The calculation, in the `data-dict expression language
+        <https://data-dict.tidyverse.org/expressions.html>`_ unless
+        ``language`` says otherwise. May refer to other definitions on the same
+        table by name.
+    language
+        The language ``expr`` is written in (``sql``, ``r``, or ``python``).
+    label
+        Display title for the definition.
+    description
+        Short description of what the definition means.
+    details
+        Longer notes about the definition.
+
+    """
+
+    name: str
+    expr: str
+    language: Literal["sql", "r", "python"] | None = None
+    label: str | None = None
+    description: str | None = None
+    details: str | None = None
+
+    def __str__(self) -> str:
+        language = (
+            f" (written in {self.language})" if self.language in ("r", "python") else ""
+        )
+        lines = [f"{self.name}{language}: {self.expr.strip()}"]
+        if self.label:
+            lines.append(f"  Label: {self.label}")
+        if self.description:
+            lines.append(f"  Description: {self.description}")
+        if self.details:
+            lines.append(f"  Details: {' '.join(self.details.split())}")
+        return "\n".join(lines)
+
+
 class TableSpec(BaseModel):
     """
     Metadata for a single table in a :class:`DataDict`.
@@ -163,6 +218,9 @@ class TableSpec(BaseModel):
     constraints
         Table-level assertions conveyed to the LLM in the ``get_schema``
         response.
+    definitions
+        Named calculations on the table, such as metrics and filters, conveyed
+        to the LLM in the ``get_schema`` response.
 
     """
 
@@ -172,6 +230,7 @@ class TableSpec(BaseModel):
     columns: list[ColumnSpec] = []
     label: str | None = None
     constraints: list[str | ConstraintAssertion] = []
+    definitions: list[DefinitionSpec] = []
 
 
 class RelationshipSpec(BaseModel):
@@ -514,6 +573,10 @@ def format_table_entry(dd: DataDict, spec: TableSpec, columns: list[ColumnMeta])
     if spec.constraints:
         lines = [f"- {constraint}" for constraint in spec.constraints]
         sections.append("\n".join(["Table constraints:", *lines]))
+
+    if spec.definitions:
+        lines = [f"- {definition}" for definition in spec.definitions]
+        sections.append("\n".join([DEFINITIONS_HEADING, *lines]))
 
     relationships = [r for r in dd.relationships if r.involves(spec.name)]
     if relationships:

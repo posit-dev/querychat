@@ -4,8 +4,10 @@ import narwhals.stable.v1 as nw
 import polars as pl
 import pytest
 from querychat._data_dict import (
+    DEFINITIONS_HEADING,
     ColumnSpec,
     DataDict,
+    DefinitionSpec,
     RelationshipSpec,
     TableSpec,
     describe_table,
@@ -110,6 +112,53 @@ def test_includes_only_relationships_involving_the_table(executor):
         "- parent.id = child.parent_id: Aliases: parent=orders, child=orders."
     ) in text
     assert "reorders" not in text
+
+
+def test_includes_definitions(executor):
+    result = describe(
+        executor,
+        definitions=[
+            DefinitionSpec(
+                name="realized",
+                label="Realized",
+                description="Orders that shipped.",
+                details="Excludes tests.\nSee the wiki.",
+                expr="status = 'a'",
+            ),
+            DefinitionSpec(
+                name="net_revenue",
+                expr="sum(amount[realized])\n",
+                language="r",
+            ),
+        ],
+    )
+    assert result.text.endswith(
+        f"\n\n{DEFINITIONS_HEADING}\n"
+        "- realized: status = 'a'\n"
+        "  Label: Realized\n"
+        "  Description: Orders that shipped.\n"
+        "  Details: Excludes tests. See the wiki.\n"
+        "- net_revenue (written in r): sum(amount[realized])"
+    )
+
+
+def test_omits_the_definitions_section_without_definitions(executor):
+    assert "Definitions" not in describe(executor).text
+
+
+def test_reads_definitions_from_yaml(executor, tmp_path):
+    path = tmp_path / "sales.yaml"
+    path.write_text(
+        "tables:\n"
+        "  - name: orders\n"
+        "    definitions:\n"
+        "      - name: total\n"
+        "        expr: SUM(amount)\n"
+        "        todo: Confirm with finance.\n"
+    )
+    dd = DataDict.from_yaml(path)
+    text = describe_table("orders", [dd], executor, categorical_threshold=10).text
+    assert "- total: SUM(amount)" in text
 
 
 def test_dictionary_details_are_part_of_the_prompt():

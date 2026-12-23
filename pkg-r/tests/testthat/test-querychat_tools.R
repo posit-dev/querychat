@@ -709,6 +709,53 @@ describe("tool_get_schema()", {
     expect_no_match(text, "my_test_table", fixed = TRUE)
   })
 
+  it("includes the table's definitions", {
+    executor <- local_executor(local_data_frame_source(new_test_df()))
+    table <- list(
+      name = "test_table",
+      definitions = list(
+        list(
+          name = "early",
+          label = "Early tests",
+          description = "The first tests.",
+          details = "Excludes reruns.\nSee the wiki.",
+          expr = "id < 3"
+        ),
+        list(name = "n_early", expr = "sum(early)\n", language = "r")
+      )
+    )
+    text <- tool_get_schema(
+      list(list(tables = list(table))),
+      executor,
+      "test_table",
+      20
+    )(table_name = "test_table")@value
+
+    expect_match(
+      text,
+      paste0(
+        "\n\n",
+        DEFINITIONS_HEADING,
+        "\n",
+        "- early: id < 3\n",
+        "  Label: Early tests\n",
+        "  Description: The first tests.\n",
+        "  Details: Excludes reruns. See the wiki.\n",
+        "- n_early (written in r): sum(early)"
+      ),
+      fixed = TRUE
+    )
+
+    table$definitions <- NULL
+    text <- tool_get_schema(
+      list(list(tables = list(table))),
+      executor,
+      "test_table",
+      20
+    )(table_name = "test_table")@value
+    expect_no_match(text, "Definitions", fixed = TRUE)
+  })
+
   it("returns schema text with a native rich display", {
     df_source <- local_data_frame_source(new_test_df())
     executor <- local_executor(df_source)

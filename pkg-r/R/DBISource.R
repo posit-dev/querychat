@@ -288,6 +288,13 @@ format_constraint_entries <- function(constraints) {
   )
 }
 
+DEFINITIONS_HEADING <- paste0(
+  "Definitions (named calculations, not columns). When a request matches one, ",
+  "use its expression instead of writing your own, translated to this database's ",
+  "SQL if needed. Expressions can refer to other definitions by name; replace ",
+  "those names with their expressions, in parentheses:"
+)
+
 RESTRICTED_NOTE <- "[restricted: do not display in user-facing output]"
 
 RANGE_CLASSES <- c(
@@ -654,6 +661,10 @@ format_schema_from_details <- function(
       format_constraint_entries(table_spec[["constraints"]])
     ),
     bullet_section(
+      DEFINITIONS_HEADING,
+      vapply(table_spec[["definitions"]], format_definition, character(1))
+    ),
+    bullet_section(
       "Relationships:",
       vapply(table_spec[["relationships"]], format_relationship, character(1))
     )
@@ -665,6 +676,30 @@ bullet_section <- function(title, items) {
   if (length(items) > 0) {
     paste(c(title, paste("-", items)), collapse = "\n")
   }
+}
+
+format_definition <- function(definition) {
+  language <- definition[["language"]]
+  details <- definition[["details"]]
+  head <- definition[["name"]]
+  if (!is.null(language) && language %in% c("r", "python")) {
+    head <- paste0(head, " (written in ", language, ")")
+  }
+  paste(
+    c(
+      paste0(head, ": ", trimws(definition[["expr"]])),
+      if (!is.null(definition[["label"]])) {
+        paste("  Label:", definition[["label"]])
+      },
+      if (!is.null(definition[["description"]])) {
+        paste("  Description:", definition[["description"]])
+      },
+      if (!is.null(details)) {
+        paste("  Details:", gsub("\\s+", " ", trimws(details)))
+      }
+    ),
+    collapse = "\n"
+  )
 }
 
 format_relationship <- function(relationship) {

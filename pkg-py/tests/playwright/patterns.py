@@ -6,7 +6,10 @@ import re
 SQL_FEMALE_FILTER = re.compile(r"WHERE.*sex.*=.*['\"]?female['\"]?", re.IGNORECASE)
 SQL_MALE_FILTER = re.compile(r"WHERE.*sex.*=.*['\"]?male['\"]?", re.IGNORECASE)
 
-SQL_SURVIVED_FILTER = re.compile(r"WHERE.*survived.*=.*(1|TRUE)", re.IGNORECASE)
+# The titanic data records survival in both `survived` (0/1) and `alive` (yes/no).
+SQL_SURVIVED_FILTER = re.compile(
+    r"WHERE.*(survived.*=.*(1|TRUE)|alive.*=.*['\"]yes['\"])", re.IGNORECASE
+)
 SQL_FIRST_CLASS_FILTER = re.compile(
     r"WHERE.*(p?class).*=.*(1|['\"]First['\"])", re.IGNORECASE
 )

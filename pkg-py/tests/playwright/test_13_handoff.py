@@ -292,6 +292,12 @@ class TestHandoffGeneration(HandoffModalActions):
 
         editor = self.page.locator(".querychat-handoff-panel-body textarea:visible")
         expect(editor).to_have_value(re.compile("BROWSER_HISTORY"), timeout=120000)
+        # The marker appears mid-stream, but the revision is only saved once the
+        # stream ends, and Shiny cancels in-progress effects when a session ends.
+        # Shiny stays busy until the effect that revises and saves has finished.
+        expect(self.page.locator("html")).not_to_have_class(
+            re.compile(r"\bshiny-busy\b"), timeout=120000
+        )
 
     def test_generated_handoff_can_be_closed_and_reopened(self):
         self._generate_quarto_handoff()

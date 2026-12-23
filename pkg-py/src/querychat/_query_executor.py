@@ -113,7 +113,7 @@ class DuckDBExecutor(QueryExecutor):
             # Cache column names per table before lockdown
             self._table_columns: dict[str, list[str]] = {}
             for name in sources:
-                result = self._conn.execute(
+                result = self._conn.sql(
                     f"SELECT * FROM {quote_identifier(name)} LIMIT 0"
                 )
                 self._table_columns[name] = [desc[0] for desc in result.description]
@@ -125,16 +125,16 @@ class DuckDBExecutor(QueryExecutor):
 
     def execute_query(self, query: str):
         check_query(query)
-        result = self._conn.execute(query)
+        result = self._conn.sql(query)
         return self._convert_result(result)
 
-    def _convert_result(self, result: duckdb.DuckDBPyConnection) -> Any:
+    def _convert_result(self, result: duckdb.DuckDBPyRelation) -> Any:
         if self._df_lib == "polars":
             return result.pl()
         elif self._df_lib == "pandas":
             return result.df()
         elif self._df_lib == "pyarrow":
-            return result.fetch_arrow_table()
+            return result.to_arrow_table()
         else:
             raise ValueError(
                 f"Unsupported DataFrame backend: '{self._df_lib}'. "
@@ -145,7 +145,8 @@ class DuckDBExecutor(QueryExecutor):
         self, query: str, *, table_name: str, require_all_columns: bool = False
     ) -> None:
         check_query(query)
-        result = self._conn.execute(f"{query} LIMIT 1")
+        result = self._conn.sql(f"{query} LIMIT 1")
+        result.fetchall()  # relations are lazy; run it to surface runtime errors
 
         if require_all_columns:
             result_columns = {desc[0] for desc in result.description}
@@ -161,9 +162,7 @@ class DuckDBExecutor(QueryExecutor):
             self._conn.close()
 
     def get_column_metas(self, table_name: str) -> list[ColumnMeta]:
-        result = self._conn.execute(
-            f"SELECT * FROM {quote_identifier(table_name)} LIMIT 0"
-        )
+        result = self._conn.sql(f"SELECT * FROM {quote_identifier(table_name)} LIMIT 0")
         return [duckdb_column_meta(desc[0], desc[1]) for desc in result.description]
 
     def populate_column_stats(

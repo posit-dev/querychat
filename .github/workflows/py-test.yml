@@ -44,6 +44,9 @@ jobs:
       - name: 🧪 Check tests
         run: make py-check-tests
 
+      - name: 🦆 Check tests (duckdb 2)
+        run: make py-check-tests-duckdb2
+
       - name: 📝 Check types
         run: make py-check-types
 

@@ -60,7 +60,7 @@ def _has_polars() -> bool:
         return False
 
 
-def _convert_result(result: duckdb.DuckDBPyConnection) -> nw.DataFrame:
+def _convert_result(result: duckdb.DuckDBPyRelation) -> nw.DataFrame:
     """Convert a DuckDB result to a narwhals DataFrame, preferring polars if available."""
     if _has_polars():
         return nw.from_native(result.pl())
@@ -209,7 +209,7 @@ class PinSource(DataSource[nw.DataFrame]):
         self._conn = conn
 
         # Store column names for validation
-        result = self._conn.execute(f'SELECT * FROM "{effective_table_name}" LIMIT 0')
+        result = self._conn.sql(f'SELECT * FROM "{effective_table_name}" LIMIT 0')
         self._colnames = [desc[0] for desc in result.description]
 
     def _materialize_into(self, conn: duckdb.DuckDBPyConnection, table_name: str):
@@ -309,7 +309,7 @@ class PinSource(DataSource[nw.DataFrame]):
         return format_schema(self.table_name, metas)
 
     def get_column_metas(self) -> list[ColumnMeta]:
-        result = self._conn.execute(f'SELECT * FROM "{self.table_name}" LIMIT 0')
+        result = self._conn.sql(f'SELECT * FROM "{self.table_name}" LIMIT 0')
         return [duckdb_column_meta(desc[0], desc[1]) for desc in result.description]
 
     def populate_column_stats(
@@ -319,7 +319,7 @@ class PinSource(DataSource[nw.DataFrame]):
 
     def execute_query(self, query: str) -> nw.DataFrame:
         check_query(query)
-        return _convert_result(self._conn.execute(query))
+        return _convert_result(self._conn.sql(query))
 
     def test_query(
         self, query: str, *, require_all_columns: bool = False
@@ -327,7 +327,7 @@ class PinSource(DataSource[nw.DataFrame]):
         check_query(query)
         normalized = query.rstrip().removesuffix(";")
         result = _convert_result(
-            self._conn.execute(f"SELECT * FROM ({normalized}) AS subquery LIMIT 1")
+            self._conn.sql(f"SELECT * FROM ({normalized}) AS subquery LIMIT 1")
         )
 
         if require_all_columns:
@@ -345,7 +345,7 @@ class PinSource(DataSource[nw.DataFrame]):
         return result
 
     def get_data(self) -> nw.DataFrame:
-        return _convert_result(self._conn.execute(f'SELECT * FROM "{self.table_name}"'))
+        return _convert_result(self._conn.sql(f'SELECT * FROM "{self.table_name}"'))
 
     def cleanup(self) -> None:
         if self._conn:

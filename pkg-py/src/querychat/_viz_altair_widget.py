@@ -223,7 +223,10 @@ def infer_facet_rows(chart: alt.FacetChart, columns: int) -> int:
     field = shorthand.split(":")[0]
     if field not in chart.data.columns:
         return 1
-    n = chart.data[field].nunique()
+    values = chart.data[field]
+    if not isinstance(values, pd.Series):  # duplicated column name
+        return 1
+    n = values.nunique()
     if n <= 0:
         return 1
     return math.ceil(n / max(columns, 1))

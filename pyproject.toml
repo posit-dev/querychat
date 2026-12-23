@@ -115,6 +115,10 @@ dev = [
     "polars>=1.0.0",
     "pyarrow<25.0.0", # see comment on the `polars` extra above
     "ibis-framework[duckdb]>=9.0.0",
+    # Only so CI can run the ibis tests: released ibis doesn't support duckdb 2.
+    # CI also runs the other tests on duckdb 2 (`make py-check-tests-duckdb2`).
+    # Remove both once fixed: https://github.com/ibis-project/ibis/issues/12196
+    "duckdb<2",
     # see note on the `ibis` extra above
     "sqlglot<30.18.0",
     "ggsql>=0.5.2",

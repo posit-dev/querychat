@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug fixes
 
+* querychat now works with duckdb 2.0. Previously, querying polars or pyarrow data failed with `AttributeError: 'DuckDBPyConnection' object has no attribute 'pl'` (or `'fetch_arrow_table'`). ibis tables backed by duckdb still need `duckdb<2` until [ibis adds support](https://github.com/ibis-project/ibis/issues/12196).
+
 * JSON pins now fall back to `pin_read()` when DuckDB's JSON extension cannot be installed or loaded, including on builds that disable extension loading. Native DuckDB JSON reading is retained when the extension is available.
 
 * Fixed SQL code blocks (the visualization footer's "Show Query" editor and the data drawer's SQL editor) rendering illegibly in dark mode — light syntax-highlighted text on a forced light background. The code panel background now adapts to the app's color mode. (#329)

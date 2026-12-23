@@ -145,11 +145,12 @@ def duckdb_column_stats(
         stats_query = (
             f"SELECT {', '.join(select_parts)} FROM {quote_identifier(table_name)}"
         )
-        result = conn.execute(stats_query).fetchone()
-        if not result:
+        rel = conn.sql(stats_query)
+        col_names_list = [desc[0] for desc in rel.description]
+        rows = rel.fetchall()
+        if not rows:
             return
-        col_names_list = [desc[0] for desc in conn.description]
-        stats = dict(zip(col_names_list, result, strict=False))
+        stats = dict(zip(col_names_list, rows[0], strict=False))
     except Exception:
         return
 
@@ -168,7 +169,7 @@ def duckdb_column_stats(
 
     try:
         for col in categorical_cols:
-            cat_result = conn.execute(
+            cat_result = conn.sql(
                 f'SELECT DISTINCT "{col.name}" FROM {quote_identifier(table_name)} '
                 f'WHERE "{col.name}" IS NOT NULL ORDER BY "{col.name}"'
             ).fetchall()
@@ -393,7 +394,7 @@ class DataFrameSource(DataSource[IntoDataFrameT]):
         return format_schema(self.table_name, metas)
 
     def get_column_metas(self) -> list[ColumnMeta]:
-        result = self._conn.execute(f'SELECT * FROM "{self.table_name}" LIMIT 0')
+        result = self._conn.sql(f'SELECT * FROM "{self.table_name}" LIMIT 0')
         return [duckdb_column_meta(desc[0], desc[1]) for desc in result.description]
 
     def populate_column_stats(
@@ -424,10 +425,10 @@ class DataFrameSource(DataSource[IntoDataFrameT]):
 
         """
         check_query(query)
-        result = self._conn.execute(query)
+        result = self._conn.sql(query)
         return self._convert_result(result)
 
-    def _convert_result(self, result: duckdb.DuckDBPyConnection) -> IntoDataFrameT:
+    def _convert_result(self, result: duckdb.DuckDBPyRelation) -> IntoDataFrameT:
         """
         Convert DuckDB result to the appropriate native DataFrame type.
 
@@ -441,7 +442,7 @@ class DataFrameSource(DataSource[IntoDataFrameT]):
         elif self._df_lib == "pandas":
             native_df = result.df()
         elif self._df_lib == "pyarrow":
-            native_df = result.fetch_arrow_table()
+            native_df = result.to_arrow_table()
         else:
             raise ValueError(
                 f"Unsupported DataFrame backend: '{self._df_lib}'. "
@@ -476,7 +477,7 @@ class DataFrameSource(DataSource[IntoDataFrameT]):
 
         """
         check_query(query)
-        result = self._conn.execute(f"{query} LIMIT 1")
+        result = self._conn.sql(f"{query} LIMIT 1")
         native_result = self._convert_result(result)
 
         if require_all_columns:

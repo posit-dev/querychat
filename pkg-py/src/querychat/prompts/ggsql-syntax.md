@@ -72,15 +72,14 @@ DRAW geom_type
 |----------|-------|
 | Basic | `point`, `line`, `path`, `bar`, `area`, `tile`, `polygon`, `ribbon` |
 | Statistical | `histogram`, `density`, `smooth`, `boxplot`, `violin` |
-| Annotation | `text`, `label`, `segment`, `arrow`, `rule`, `rect`, `range` |
+| Annotation | `text`, `segment`, `arrow`, `rule`, `range` |
 
 - `path` is like `line` but preserves data order instead of sorting by x.
 - `tile` draws rectangles for heatmaps or range indicators. Map `x`/`y` for center (defaults to width/height of 1), or use `xmin`/`xmax`/`ymin`/`ymax` for explicit bounds.
 - `smooth` fits a trendline to data. Settings: `method` (`'nw'` default for kernel regression, `'ols'` for linear, `'tls'` for total least squares), `bandwidth`, `adjust`, `kernel`.
-- `text` (or `label`) renders text labels. Map `label` for the text content. Settings: `format` (template string for label formatting), `offset` (pixel offset as `(x, y)`). Labels containing `\n` are automatically split into multiple lines.
+- `text` renders text labels. Map `label` for the text content. Settings: `format` (template string for label formatting), `offset` (pixel offset as `(x, y)`). Labels containing `\n` are automatically split into multiple lines.
 - `arrow` draws arrows between two points. Requires `x`, `y`, `xend`, `yend` aesthetics.
 - `rule` draws full-span reference lines. Map a value to `y` for a horizontal line or `x` for a vertical line. Optionally map `slope` to create diagonal reference lines: `y = a + slope * x` (when `y` is mapped) or `x = a + slope * y` (when `x` is mapped).
-- `rect` draws rectangles. Pick 2 per axis from center (`x`/`y`), min (`xmin`/`ymin`), max (`xmax`/`ymax`), `width`, `height`. Or just map center (defaults to width/height of 1).
 - `range` displays interval marks. Requires `x`, `ymin`, `ymax` for vertical intervals, or `y`, `xmin`, `xmax` for horizontal intervals. Use it for confidence intervals, lollipops, and candlestick-style ranges. The `hinge` setting controls the width of the endpoint caps in points (default 10); set `hinge => null` to hide the hinges.
 - `segment` draws arbitrary connections between two points and requires `x`, `y`, `xend`, and `yend`.
 - `line` and `path` support continuously varying `linewidth`, `stroke`, and `opacity` aesthetics within groups.
@@ -224,8 +223,7 @@ SCALE size TO (1, 10)            -- numeric output range
 
 **VIA** — transformation:
 ```sql
-SCALE x VIA date                 -- date axis (auto-detected from Date columns)
-SCALE x VIA datetime             -- datetime axis
+SCALE x VIA date                 -- date axis from 'YYYY-MM-DD' strings
 SCALE y VIA log10                -- base-10 logarithm
 SCALE y VIA sqrt                 -- square root
 ```
@@ -254,12 +252,12 @@ SCALE y FROM (0, 100) SETTING oob => 'squish'  -- squish out-of-bounds values to
 ```sql
 SCALE DISCRETE x RENAMING 'A' => 'Alpha', 'B' => 'Beta'
 SCALE CONTINUOUS x RENAMING * => '{} units'         -- template for all labels
-SCALE x VIA date RENAMING * => '{:time %b %Y}'     -- date label formatting
+SCALE x RENAMING * => '{:time %b %Y}'              -- date label formatting
 ```
 
 ### Date/Time Axes
 
-Temporal transforms are auto-detected from column data types, including after `DATE_TRUNC`.
+Date and timestamp columns get a temporal axis automatically. For daily or coarser data, always map a `DATE`: cast timestamps in the SELECT clause, including the result of `DATE_TRUNC` (e.g. `CAST(DATE_TRUNC('month', order_date) AS DATE) AS month`). Label formatting is unreliable on timestamp axes, and `SCALE x VIA date` is an error on them.
 
 **Break intervals:**
 ```sql
@@ -273,9 +271,9 @@ Valid units: `day`, `week`, `month`, `year` (for date); also `hour`, `minute`, `
 
 **Date label formatting** (strftime syntax):
 ```sql
-SCALE x VIA date RENAMING * => '{:time %b %Y}'       -- "Jan 2024"
-SCALE x VIA date RENAMING * => '{:time %B %d, %Y}'   -- "January 15, 2024"
-SCALE x VIA date RENAMING * => '{:time %b %d}'        -- "Jan 15"
+SCALE x RENAMING * => '{:time %b %Y}'       -- "Jan 2024"
+SCALE x RENAMING * => '{:time %B %d, %Y}'   -- "January 15, 2024"
+SCALE x RENAMING * => '{:time %b %d}'       -- "Jan 15"
 ```
 
 ### PROJECT Clause
@@ -292,7 +290,7 @@ PROJECT y, x TO cartesian                   -- flip axes (maps y to horizontal, 
 PROJECT TO polar                            -- pie/radial charts
 PROJECT TO polar SETTING start => 90        -- start at 3 o'clock
 PROJECT TO polar SETTING inner => 0.5       -- donut chart (50% hole)
-PROJECT TO polar SETTING start => -90, end => 90  -- half-circle gauge
+PROJECT TO polar SETTING start => 0, end => 180   -- half circle (angles can't be negative)
 ```
 
 **Cartesian settings:**
@@ -352,7 +350,6 @@ LABEL subtitle => 'Q4 2024 data — Source: internal database'
 SELECT date, revenue, region FROM sales WHERE year = 2024
 VISUALISE date AS x, revenue AS y, region AS color
 DRAW line
-SCALE x VIA date
 LABEL x => 'Date', y => 'Revenue ($)'
 ```
 
@@ -414,36 +411,34 @@ VISUALISE month AS x, sales AS y
 DRAW line
 DRAW point
 FACET region
-SCALE x VIA date
 ```
 
 **CTE with aggregation and date formatting:**
 ```sql
 WITH monthly AS (
-    SELECT DATE_TRUNC('month', order_date) as month, SUM(amount) as total
+    SELECT CAST(DATE_TRUNC('month', order_date) AS DATE) as month, SUM(amount) as total
     FROM orders GROUP BY 1
 )
 VISUALISE month AS x, total AS y FROM monthly
 DRAW line
 DRAW point
-SCALE x VIA date SETTING breaks => 'month' RENAMING * => '{:time %b %Y}'
+SCALE x SETTING breaks => 'month' RENAMING * => '{:time %b %Y}'
 LABEL y => 'Revenue ($)'
 ```
 
 **Ribbon / confidence band:**
 ```sql
 WITH daily AS (
-    SELECT DATE_TRUNC('day', timestamp) as day,
+    SELECT CAST(DATE_TRUNC('day', timestamp) AS DATE) as day,
            AVG(temperature) as avg_temp,
            MIN(temperature) as min_temp,
            MAX(temperature) as max_temp
     FROM sensor_data
-    GROUP BY DATE_TRUNC('day', timestamp)
+    GROUP BY 1
 )
 VISUALISE day AS x FROM daily
 DRAW ribbon MAPPING min_temp AS ymin, max_temp AS ymax SETTING opacity => 0.3
 DRAW line MAPPING avg_temp AS y
-SCALE x VIA date
 LABEL y => 'Temperature'
 ```
 

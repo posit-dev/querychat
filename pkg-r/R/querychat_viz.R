@@ -68,7 +68,9 @@ visualize_result <- function(
     )
   }
 
-  if (!isTRUE(validated$valid)) {
+  # Validation wrongly rejects valid PLACE layers, so leave layer errors for
+  # execution to catch.
+  if (!isTRUE(validated$valid) && !has_only_layer_errors(validated)) {
     rlang::abort(collapse_validation_errors(validated))
   }
 
@@ -187,6 +189,11 @@ warn_viz_url_bookmarking <- function() {
     error = function(e) NULL
   )
   invisible(TRUE)
+}
+
+has_only_layer_errors <- function(validated) {
+  messages <- validated$errors$message
+  length(messages) > 0 && all(grepl("^Layer \\d+: ", messages))
 }
 
 collapse_validation_errors <- function(validated) {

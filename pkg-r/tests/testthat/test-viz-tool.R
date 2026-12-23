@@ -291,6 +291,42 @@ describe("tool_visualize_dashboard()", {
     expect_false(executed)
   })
 
+  it("reports the SQL error in a query with PLACE", {
+    # ggsql_validate() wrongly blames PLACE, which would hide the real mistake
+    ds <- local_data_frame_source(new_test_df())
+    session <- structure(
+      list(output = list(), ns = identity),
+      class = "MockShinySession"
+    )
+    tool <- tool_visualize_dashboard(ds, session = session)
+    expect_error(
+      tool(
+        ggsql = paste(
+          "SELECT nope FROM test_table VISUALISE nope AS x",
+          "DRAW histogram PLACE rule SETTING x => 3"
+        ),
+        title = "Bad"
+      ),
+      'column "nope" not found'
+    )
+  })
+
+  it("rejects an invalid layer setting", {
+    ds <- local_data_frame_source(new_test_df())
+    session <- structure(
+      list(output = list(), ns = identity),
+      class = "MockShinySession"
+    )
+    tool <- tool_visualize_dashboard(ds, session = session)
+    expect_error(
+      suppressWarnings(tool(
+        ggsql = "SELECT * FROM test_table VISUALISE value AS x DRAW histogram SETTING nope => 1",
+        title = "Bad"
+      )),
+      "not 'nope'"
+    )
+  })
+
   it("does not fall back to stale QueryChat VISUALISE guidance for invalid ggsql", {
     ds <- local_data_frame_source(new_test_df())
     session <- structure(
@@ -412,6 +448,101 @@ describe("tool_visualize_dashboard()", {
       fixed = TRUE
     )
   })
+})
+
+describe("ggsql syntax reference", {
+  skip_if_no_dataframe_engine("duckdb")
+  skip_if_not_installed("ggsql")
+
+  syntax <- paste(
+    readLines(system.file("prompts", "ggsql-syntax.md", package = "querychat")),
+    collapse = "\n"
+  )
+
+  it("lists only real geoms", {
+    table <- sub("(?s).*\\*\\*Geom types:\\*\\*", "", syntax, perl = TRUE)
+    table <- sub("(?s)\n- .*", "", table, perl = TRUE)
+    geoms <- gsub("`", "", regmatches(table, gregexpr("`\\w+`", table))[[1]])
+    expect_contains(geoms, "point")
+
+    is_unknown <- function(geom) {
+      query <- paste("SELECT 1 AS x VISUALISE x DRAW", geom)
+      errors <- ggsql::ggsql_validate(query)$errors
+      any(grepl("Parse error|not recognized", errors$message))
+    }
+    expect_identical(Filter(is_unknown, geoms), character())
+  })
+
+  # The tables that the reference's complete examples query
+  i <- 0:59
+  days <- as.Date("2024-01-01") + 3 * i
+  hours <- as.POSIXct("2024-01-01", tz = "UTC") + 3600 * i
+  values <- as.numeric(i %% 13)
+  groups <- c("A", "B", "C")[i %% 3 + 1]
+  tables <- list(
+    sales = data.frame(
+      date = days,
+      year = 2024L,
+      revenue = values,
+      region = groups
+    ),
+    orders = data.frame(order_date = days, amount = values),
+    products = data.frame(category = groups),
+    cars = data.frame(mpg = values, hp = rev(values), cylinders = values),
+    measurements = data.frame(value = values, category = groups),
+    weather = data.frame(
+      day = i %% 7,
+      month = groups,
+      temperature = values,
+      temp = values
+    ),
+    sensor_data = data.frame(
+      date = days,
+      timestamp = hours,
+      temperature = values
+    ),
+    data = data.frame(month = hours, sales = values, region = groups),
+    penguins = data.frame(bill_dep = values)
+  )
+
+  examples <- sub("(?s).*## Complete Examples", "", syntax, perl = TRUE)
+  examples <- sub("(?s)## Important Notes.*", "", examples, perl = TRUE)
+  pattern <- "(?s)\\*\\*([^\n]+?):\\*\\*\n```sql\n(.*?)```"
+  examples <- regmatches(examples, gregexpr(pattern, examples, perl = TRUE))[[
+    1
+  ]]
+  stopifnot(length(examples) > 0)
+
+  for (example in examples) {
+    local({
+      name <- sub(pattern, "\\1", example, perl = TRUE)
+      query <- sub(pattern, "\\2", example, perl = TRUE)
+
+      it(paste("renders the complete example:", name), {
+        local_mocked_bindings(
+          build_viz_footer = function(...) htmltools::tagList(),
+          .package = "querychat"
+        )
+        test_env <- environment()
+        sources <- lapply(names(tables), function(table) {
+          local_data_frame_source(
+            tables[[table]],
+            table,
+            env = test_env
+          )
+        })
+        executor <- DuckDBExecutor$new(rlang::set_names(sources, names(tables)))
+        withr::defer(executor$cleanup())
+        session <- structure(
+          list(output = list(), ns = identity),
+          class = "MockShinySession"
+        )
+
+        tool <- tool_visualize_dashboard(executor, session = session)
+        expect_no_error(suppressWarnings(tool(ggsql = query, title = "")))
+      })
+    })
+  }
 })
 
 describe("collapse_validation_errors()", {

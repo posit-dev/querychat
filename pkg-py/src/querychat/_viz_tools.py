@@ -21,7 +21,7 @@ from .__version import __version__
 from ._icons import bs_icon
 from ._tool_names import TOOL_VISUALIZE
 from ._utils import querychat_tool_starts_open, read_prompt_template, truncate_error
-from ._viz_altair_widget import AltairWidget, fit_chart_to_container
+from ._viz_altair_widget import AltairWidget, fit_chart_to_container, render_chart
 from ._viz_ggsql import ExecutorReader
 
 if TYPE_CHECKING:
@@ -188,7 +188,7 @@ def visualize_impl(
     update_fn: Callable[[VisualizeData], None],
 ) -> Callable[[str, str], ContentToolResult]:
     """Create the visualize implementation function."""
-    from ggsql import CachingReader, VegaLiteWriter, validate
+    from ggsql import CachingReader, validate
 
     # One CachingReader per chat client (this closure is created once per
     # client): the memo only pays off across viz calls within a session, and
@@ -212,16 +212,21 @@ def visualize_impl(
                     "Use querychat_query for queries without visualization."
                 )
 
-            if not validated.valid():
-                raise ValueError(
-                    "\n".join(error["message"] for error in validated.errors())
-                )
-
             if reader is None:
                 reader = CachingReader(ExecutorReader(executor))
-            spec = reader.execute(ggsql)
+            try:
+                spec = reader.execute(ggsql)
+            except ValueError as e:
+                # Validation can't gate execution: it wrongly rejects valid PLACE
+                # layers. Execution catches the same mistakes, but validation
+                # explains parse errors better.
+                if not validated.valid() and str(e).startswith("Parse error"):
+                    raise ValueError(
+                        "\n".join(error["message"] for error in validated.errors())
+                    ) from e
+                raise
 
-            raw_chart = VegaLiteWriter().render_chart(spec)
+            raw_chart = render_chart(spec)
             altair_widget = AltairWidget(copy.deepcopy(raw_chart))
 
             try:

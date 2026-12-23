@@ -1,14 +1,21 @@
 """Tests for visualization tool functions."""
 
 import importlib.util
+import re
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import ggsql
 import narwhals.stable.v1 as nw
 import polars as pl
 import pytest
+import vl_convert
 from querychat._datasource import DataFrameSource
+from querychat._query_executor import DuckDBExecutor
 from querychat._system_prompt import QueryChatSystemPrompt
 from querychat._utils import read_prompt_template
+from querychat._viz_altair_widget import render_chart
+from querychat._viz_ggsql import ExecutorReader
 from querychat.tools import tool_visualize
 from querychat.types import VisualizeData, VisualizeResult
 
@@ -82,6 +89,111 @@ def test_ggsql_syntax_reference_does_not_teach_stale_column_casing_workaround():
 def test_ggsql_syntax_reference_does_not_repeat_charts_vs_tables_note():
     syntax = (PROMPTS_DIR / "ggsql-syntax.md").read_text()
     assert "**Charts vs Tables**" not in syntax
+
+
+def test_ggsql_syntax_reference_lists_only_real_geoms():
+    syntax = (PROMPTS_DIR / "ggsql-syntax.md").read_text()
+    table = syntax.split("**Geom types:**")[1].split("\n- ")[0]
+    geoms = re.findall(r"`(\w+)`", table)
+    assert "point" in geoms
+
+    unknown = [
+        geom
+        for geom in geoms
+        if any(
+            re.search("Parse error|not recognized", error["message"])
+            for error in ggsql.validate(
+                f"SELECT 1 AS x VISUALISE x DRAW {geom}"
+            ).errors()
+        )
+    ]
+    assert unknown == []
+
+
+def complete_examples():
+    syntax = (PROMPTS_DIR / "ggsql-syntax.md").read_text()
+    section = syntax.split("## Complete Examples")[1].split("## Important Notes")[0]
+    examples = re.findall(r"\*\*(.+?):\*\*\n```sql\n(.*?)```", section, re.DOTALL)
+    return [pytest.param(query, id=name) for name, query in examples]
+
+
+@pytest.fixture
+def example_executor():
+    """Provide the tables that the syntax reference's examples query."""
+    n = 60
+    days = [date(2024, 1, 1) + timedelta(days=3 * i) for i in range(n)]
+    hours = [datetime(2024, 1, 1) + timedelta(hours=i) for i in range(n)]  # noqa: DTZ001
+    values = [float(i % 13) for i in range(n)]
+    groups = ["ABC"[i % 3] for i in range(n)]
+    tables = {
+        "sales": {
+            "date": days,
+            "year": [d.year for d in days],
+            "revenue": values,
+            "region": groups,
+        },
+        "orders": {"order_date": days, "amount": values},
+        "products": {"category": groups},
+        "cars": {"mpg": values, "hp": values[::-1], "cylinders": values},
+        "measurements": {"value": values, "category": groups},
+        "weather": {
+            "day": [i % 7 for i in range(n)],
+            "month": groups,
+            "temperature": values,
+            "temp": values,
+        },
+        "sensor_data": {"date": days, "timestamp": hours, "temperature": values},
+        "data": {"month": hours, "sales": values, "region": groups},
+        "penguins": {"bill_dep": values},
+    }
+    executor = DuckDBExecutor(
+        {
+            name: DataFrameSource(nw.from_native(pl.DataFrame(columns)), name)
+            for name, columns in tables.items()
+        }
+    )
+    yield executor
+    executor.cleanup()
+
+
+@pytest.fixture
+def allow_widgets_outside_session(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from ipywidgets.widgets.widget import Widget
+
+    monkeypatch.setattr("shinywidgets.register_widget", lambda _id, _w: None)
+    monkeypatch.setattr("shinywidgets.output_widget", lambda _id, **_kw: MagicMock())
+    # Must be AFTER shinywidgets patches above (importing shinywidgets resets this)
+    monkeypatch.setattr(Widget, "_widget_construction_callback", lambda _w: None)
+
+
+@pytest.mark.ggsql
+@pytest.mark.usefixtures("allow_widgets_outside_session")
+@pytest.mark.parametrize("query", complete_examples())
+def test_ggsql_syntax_reference_complete_examples_render(query, example_executor):
+    result = tool_visualize(example_executor, lambda _: None).func(
+        ggsql=query, title="Example"
+    )
+    assert result.error is None
+    assert isinstance(result.value, list), "PNG preview failed to render"
+
+
+@pytest.mark.ggsql
+def test_ggsql_syntax_reference_monthly_example_labels_months(example_executor):
+    """Label formats don't work on timestamp axes, so the example must use dates."""
+    syntax = (PROMPTS_DIR / "ggsql-syntax.md").read_text()
+    query = re.search(
+        r"\*\*CTE with aggregation and date formatting:\*\*\n```sql\n(.*?)```",
+        syntax,
+        re.DOTALL,
+    )
+    assert query is not None
+    reader = ggsql.CachingReader(ExecutorReader(example_executor))
+
+    chart = render_chart(reader.execute(query[1]))
+
+    assert "Feb 2024" in vl_convert.vegalite_to_svg(chart.to_dict())
 
 
 def test_main_prompt_render_includes_ggsql_reference(data_source):
@@ -244,10 +356,36 @@ class TestToolVisualize:
         monkeypatch.setattr(ggsql, "validate", lambda _query: FakeValidated())
 
         tool = tool_visualize(data_source, lambda _: None)
-        result = tool.func(ggsql="SELECT x VISUALISE x DRAW point", title="Bad Viz")
+        result = tool.func(ggsql="SELECT x VISUALISE x DRAW nope", title="Bad Viz")
 
         assert result.error is not None
         assert str(result.error) == "first ggsql error\nsecond ggsql error"
+
+    @pytest.mark.ggsql
+    def test_tool_rejects_invalid_layer_setting(self, data_source):
+        tool = tool_visualize(data_source, lambda _: None)
+        result = tool.func(
+            ggsql="SELECT x, y FROM test_data VISUALISE x, y DRAW point SETTING nope => 1",
+            title="Bad Viz",
+        )
+
+        assert result.error is not None
+        assert "not 'nope'" in str(result.error)
+
+    @pytest.mark.ggsql
+    def test_tool_reports_sql_error_in_query_with_place(self, data_source):
+        """validate() wrongly blames PLACE, which would hide the real mistake."""
+        tool = tool_visualize(data_source, lambda _: None)
+        result = tool.func(
+            ggsql=(
+                "SELECT nope, y FROM test_data VISUALISE nope AS x, y "
+                "DRAW point PLACE rule SETTING y => 3"
+            ),
+            title="Bad Viz",
+        )
+
+        assert result.error is not None
+        assert 'column "nope" not found' in str(result.error)
 
     @pytest.mark.ggsql
     def test_tool_still_rejects_query_without_visualise(self, data_source):

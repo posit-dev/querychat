@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import math
 from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
@@ -68,10 +69,7 @@ class AltairWidget:
     def from_ggsql(
         cls, spec: ggsql.Spec, *, widget_id: str | None = None
     ) -> AltairWidget:
-        from ggsql import VegaLiteWriter
-
-        writer = VegaLiteWriter()
-        return cls(writer.render_chart(spec), widget_id=widget_id)
+        return cls(render_chart(spec), widget_id=widget_id)
 
     @staticmethod
     def _setup_reactive_sizing(widget: alt.JupyterChart, widget_id: str) -> None:
@@ -98,6 +96,48 @@ class AltairWidget:
 
         # Clean up the effect when the session ends to avoid memory leaks
         session.on_ended(_sizing_effect.destroy)
+
+
+def render_chart(spec: ggsql.Spec) -> ggsql.AltairChart:
+    """
+    Convert a resolved ggsql spec to an Altair chart.
+
+    Used instead of ggsql's own ``VegaLiteWriter.render_chart()``, which returns
+    an unusable chart when the spec has properties that Altair's schema rejects.
+    """
+    import altair as alt
+    from ggsql import VegaLiteWriter
+
+    vl: dict[str, Any] = json.loads(VegaLiteWriter().render(spec))
+    drop_schema_violations(vl)
+    chart_class = alt.FacetChart if "facet" in vl else alt.LayerChart
+    return chart_class.from_dict(vl, validate=False)
+
+
+# Encodings that ggsql emits but Vega-Lite ignores, so dropping them doesn't
+# change the chart.
+UNKNOWN_CHANNELS = ("slope", "background")
+UNKNOWN_CHANNEL_PROPERTIES = {
+    "text": ("legend", "scale"),
+    "theta": ("axis",),
+    "radius": ("axis",),
+    "radius2": ("scale",),
+}
+
+
+def drop_schema_violations(vl: dict[str, Any]) -> None:
+    """Remove encodings that Altair's schema rejects from a spec, in place."""
+    encoding = vl.get("encoding", {})
+    for channel in UNKNOWN_CHANNELS:
+        encoding.pop(channel, None)
+    for channel, properties in UNKNOWN_CHANNEL_PROPERTIES.items():
+        for prop in properties:
+            encoding.get(channel, {}).pop(prop, None)
+
+    for layer in vl.get("layer", []):
+        drop_schema_violations(layer)
+    if "spec" in vl:
+        drop_schema_violations(vl["spec"])
 
 
 # ---------------------------------------------------------------------------

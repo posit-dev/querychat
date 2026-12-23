@@ -288,6 +288,8 @@ build_column_details_impl <- function(
   for (col in columns) {
     spec <- documented[[col]]
     col_class <- class(sample_data[[col]])[1]
+    # Live stats would expose real values of restricted columns to the LLM
+    is_restricted <- identical(spec[["display"]], "restricted")
 
     if (
       col_class %in%
@@ -296,7 +298,11 @@ build_column_details_impl <- function(
       numeric_columns <- c(numeric_columns, col)
       # Spec `range` and `values` both replace live min/max stats, so skip
       # the aggregates (a wasted scan on remote tables) when either is set.
-      if (is.null(spec[["range"]]) && is.null(spec[["values"]])) {
+      if (
+        !is_restricted &&
+          is.null(spec[["range"]]) &&
+          is.null(spec[["values"]])
+      ) {
         select_parts <- c(
           select_parts,
           paste0(
@@ -315,7 +321,7 @@ build_column_details_impl <- function(
       }
     } else if (col_class %in% c("character", "factor")) {
       text_columns <- c(text_columns, col)
-      if (is.null(spec[["values"]])) {
+      if (!is_restricted && is.null(spec[["values"]])) {
         select_parts <- c(
           select_parts,
           paste0(

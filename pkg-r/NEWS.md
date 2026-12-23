@@ -6,6 +6,8 @@
 
 ## Bug fixes
 
+* Unquoted `Y`/`N`/`Yes`/`No`/`On`/`Off` in a data dictionary (e.g. `values: [Y, N]`) are now read as text. Previously they were read as booleans, so the LLM was told the column contained `'TRUE'` and `'FALSE'`.
+
 * Charts over time periods (e.g. monthly totals) fail less often, since the LLM is now told to convert timestamps to dates.
 
 # querychat 0.4.2

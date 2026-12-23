@@ -1,16 +1,20 @@
 from __future__ import annotations
 
 import math
+import re
 import warnings
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
+import yaml
 from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 if TYPE_CHECKING:
     from ._datasource import ColumnMeta
     from ._query_executor import QueryExecutor
+
+YAML_BOOL_TAG = "tag:yaml.org,2002:bool"
 
 
 class ConstraintAssertion(BaseModel):
@@ -395,12 +399,29 @@ class DataDict(BaseModel):
             Path to the YAML file.
 
         """
-        import yaml
-
         path = Path(path)
         with path.open() as f:
-            data = yaml.safe_load(f) or {}
+            data = yaml.load(f, Loader=DataDictLoader) or {}  # noqa: S506 (SafeLoader subclass)
         dd = cls.model_validate(data)
         if dd.name is None:
             dd = dd.model_copy(update={"name": path.stem})
         return dd
+
+
+class DataDictLoader(yaml.SafeLoader):
+    """
+    SafeLoader that only reads ``true``/``false`` as booleans.
+
+    PyYAML follows YAML 1.1, where unquoted Yes/No/On/Off are booleans too,
+    which corrupts common enum values and labels.
+    """
+
+    yaml_implicit_resolvers: ClassVar = {
+        char: [(tag, regex) for tag, regex in resolvers if tag != YAML_BOOL_TAG]
+        for char, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+    }
+
+
+DataDictLoader.add_implicit_resolver(
+    YAML_BOOL_TAG, re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"), list("tTfF")
+)

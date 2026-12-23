@@ -40,6 +40,26 @@ describe("read_data_dict()", {
     expect_equal(dd[["glossary"]][["ARR"]], "Annual Recurring Revenue")
   })
 
+  it("reads unquoted Y/N/Yes/No as strings, not booleans", {
+    yaml_file <- withr::local_tempfile(fileext = ".yaml")
+    writeLines(
+      c(
+        "tables:",
+        "  - name: people",
+        "    columns:",
+        "      - name: smoker",
+        "        values: {Y: Yes, N: No}",
+        "      - name: consent",
+        "        values: [Yes, No]"
+      ),
+      yaml_file
+    )
+
+    columns <- read_data_dict(yaml_file)[["tables"]][[1]][["columns"]]
+    expect_equal(columns[[1]][["values"]], list(Y = "Yes", N = "No"))
+    expect_equal(as.character(columns[[2]][["values"]]), c("Yes", "No"))
+  })
+
   it("defaults name to file stem when not in YAML", {
     yaml_file <- withr::local_tempfile(fileext = ".yaml")
     writeLines("description: No name here", yaml_file)

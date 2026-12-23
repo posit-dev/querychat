@@ -20,7 +20,11 @@ read_data_dict <- function(path) {
   check_installed("yaml")
   check_string(path)
 
-  dd <- yaml::read_yaml(path) %||% list()
+  dd <- yaml::read_yaml(
+    path,
+    handlers = list("bool#yes" = dd_yaml_bool, "bool#no" = dd_yaml_bool)
+  ) %||%
+    list()
 
   dd_check_spec_compat(dd)
 
@@ -29,6 +33,12 @@ read_data_dict <- function(path) {
   }
 
   dd
+}
+
+# By default, YAML 1.1 parsers read unquoted Y/N/Yes/No/On/Off as booleans,
+# corrupting common enum codes. Only treat true/false as boolean.
+dd_yaml_bool <- function(x) {
+  switch(tolower(x), true = TRUE, false = FALSE, x)
 }
 
 # The first data-dict spec version ever released. A `$version` below this

@@ -403,3 +403,19 @@ def test_range_infinity_sentinels_mean_open(tmp_path: Path) -> None:
     dd = DataDict.from_yaml(f)
     assert dd.tables[0].columns[0].range == [0, None]
     assert dd.tables[0].columns[1].range == [None, 100]
+
+
+def test_from_yaml_reads_unquoted_yes_no_as_strings(tmp_path: Path) -> None:
+    f = tmp_path / "dict.yaml"
+    f.write_text("""\
+tables:
+  - name: people
+    columns:
+      - name: smoker
+        values: {Y: Yes, N: No}
+      - name: consent
+        values: [Yes, No]
+""")
+    columns = DataDict.from_yaml(f).tables[0].columns
+    assert columns[0].values == {"Y": "Yes", "N": "No"}
+    assert columns[1].values == ["Yes", "No"]

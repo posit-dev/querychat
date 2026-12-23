@@ -5,6 +5,12 @@ import polars as pl
 import pytest
 
 # Strict, so CI fails once a fixed ibis is released and this can be removed.
+# For tests that would fail with something other than the original AttributeError
+skip_ibis_duckdb2 = pytest.mark.skipif(
+    int(duckdb.__version__.split(".")[0]) >= 2,
+    reason="https://github.com/ibis-project/ibis/issues/12196",
+)
+
 xfail_ibis_duckdb2 = pytest.mark.xfail(
     int(duckdb.__version__.split(".")[0]) >= 2,
     reason="https://github.com/ibis-project/ibis/issues/12196",

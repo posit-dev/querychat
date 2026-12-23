@@ -37,6 +37,7 @@ MyDataSource <- R6::R6Class(
     \item \href{#method-DataSource-get_schema_result}{\code{DataSource$get_schema_result()}}
     \item \href{#method-DataSource-execute_query}{\code{DataSource$execute_query()}}
     \item \href{#method-DataSource-test_query}{\code{DataSource$test_query()}}
+    \item \href{#method-DataSource-fetch_rows}{\code{DataSource$fetch_rows()}}
     \item \href{#method-DataSource-get_data}{\code{DataSource$get_data()}}
     \item \href{#method-DataSource-get_data_description}{\code{DataSource$get_data_description()}}
     \item \href{#method-DataSource-cleanup}{\code{DataSource$cleanup()}}
@@ -136,6 +137,30 @@ all original table columns (default: \code{FALSE})}
   \subsection{Returns}{
     A data frame containing one row of results (or empty if no
 matches)
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-DataSource-fetch_rows"></a>}}
+\if{latex}{\out{\hypertarget{method-DataSource-fetch_rows}{}}}
+\subsection{\code{DataSource$fetch_rows()}}{
+  Execute a SQL query and return at most its first \code{n} rows. The default
+truncates the result of \verb{$execute_query()}.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{DataSource$fetch_rows(query, n)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{query}}{SQL query string}
+      \item{\code{n}}{Maximum number of rows to return}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A data frame with at most \code{n} rows
   }
 }
 

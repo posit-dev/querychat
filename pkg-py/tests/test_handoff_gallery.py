@@ -6,6 +6,7 @@ from chatlas._content import ContentImageInline
 from querychat._handoff_gallery import (
     QueryGalleryItem,
     VizGalleryItem,
+    build_preview_table,
     extract_gallery_items,
     format_cell,
 )
@@ -177,3 +178,10 @@ def test_format_cell_renders_non_finite_floats(value: float, expected: str):
 
 def test_format_cell_keeps_integer_valued_float_compact():
     assert format_cell(42.0) == "42"
+
+
+def test_preview_table_reads_rows_from_truncated_results():
+    rows = [{"x": 1}, {"x": 2}]
+    preview = build_preview_table({"rows": rows, "note": "Only the first 50 rows"})
+    assert preview is not None
+    assert preview == build_preview_table(rows)

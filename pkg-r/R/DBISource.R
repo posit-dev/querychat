@@ -182,9 +182,7 @@ DBISource <- R6::R6Class(
       check_bool(require_all_columns)
       check_query(query)
 
-      rs <- DBI::dbSendQuery(private$.conn, query)
-      df <- DBI::dbFetch(rs, n = 1)
-      DBI::dbClearResult(rs)
+      df <- fetch_rows_impl(private$.conn, query, 1)
 
       if (require_all_columns) {
         result_columns <- names(df)
@@ -203,6 +201,17 @@ DBISource <- R6::R6Class(
       }
 
       df
+    },
+
+    #' @description
+    #' Execute a SQL query and return at most its first `n` rows
+    #'
+    #' @param query SQL query string
+    #' @param n Maximum number of rows to return
+    #' @return A data frame with at most `n` rows
+    fetch_rows = function(query, n) {
+      check_query(query)
+      fetch_rows_impl(private$.conn, query, n)
     },
 
     #' @description
@@ -251,6 +260,13 @@ format_constraint_entries <- function(constraints) {
     },
     character(1)
   )
+}
+
+# Run a query and return at most `n` rows, always releasing the result set.
+fetch_rows_impl <- function(conn, query, n) {
+  rs <- DBI::dbSendQuery(conn, query)
+  on.exit(DBI::dbClearResult(rs), add = TRUE)
+  DBI::dbFetch(rs, n = n)
 }
 
 # Returns a list of named lists (one per column) with all schema metadata.

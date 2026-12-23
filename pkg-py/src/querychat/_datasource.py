@@ -10,7 +10,7 @@ from narwhals.stable.v1.typing import IntoDataFrameT, IntoFrameT
 from sqlalchemy import inspect, text
 from sqlalchemy.sql import sqltypes
 
-from ._df_compat import read_sql
+from ._df_compat import read_sql, rows_to_frame
 from ._snowflake import (
     discover_semantic_views,
     format_semantic_views,
@@ -299,6 +299,10 @@ class DataSource(ABC, Generic[IntoFrameT]):
     ) -> None:
         """Populate min/max/categories on the given ColumnMeta list in place."""
         ...
+
+    def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
+        """Run a query and return at most its first ``limit`` rows."""
+        return as_narwhals(self.execute_query(query)).head(limit)
 
     @abstractmethod
     def execute_query(self, query: str) -> IntoFrameT:
@@ -672,6 +676,12 @@ class SQLAlchemySource(DataSource[nw.DataFrame]):
     ) -> None:
         self._add_column_stats(columns, categorical_threshold)
 
+    def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
+        check_query(query)
+        with self._get_connection() as conn:
+            result = conn.execution_options(stream_results=True).execute(text(query))
+            return rows_to_frame(list(result.keys()), result.fetchmany(limit))
+
     def get_semantic_views_description(self) -> str:
         """Get information about semantic views (if any) for the system prompt."""
         if self._engine.dialect.name.lower() != "snowflake":
@@ -957,6 +967,9 @@ class PolarsLazySource(DataSource["pl.LazyFrame"]):
     ) -> None:
         self._add_column_stats(columns, self._lf, categorical_threshold)
 
+    def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
+        return as_narwhals(self.execute_query(query).head(limit))
+
     def execute_query(self, query: str) -> pl.LazyFrame:
         """
         Execute SQL query and return results as LazyFrame.
@@ -1170,6 +1183,23 @@ class IbisSource(DataSource["ibis.Table"]):
         self, columns: list[ColumnMeta], categorical_threshold: int
     ) -> None:
         self._add_column_stats(columns, self._table, categorical_threshold)
+
+    def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
+        import pyarrow as pa
+
+        # Stop reading after enough rows instead of adding `.limit()`, which
+        # would nest the query in a subquery, where some databases ignore its
+        # ORDER BY.
+        reader = self.execute_query(query).to_pyarrow_batches(chunk_size=limit)
+        batches: list[pa.RecordBatch] = []
+        remaining = limit
+        for batch in reader:
+            batches.append(batch.slice(0, remaining))
+            remaining -= batches[-1].num_rows
+            if remaining == 0:
+                break
+        rows = pa.Table.from_batches(batches, schema=reader.schema)
+        return as_narwhals(rows.to_pandas())
 
     def get_semantic_views_description(self) -> str:
         """Get information about semantic views (if any) for the system prompt."""

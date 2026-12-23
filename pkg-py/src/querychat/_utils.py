@@ -315,7 +315,7 @@ def as_narwhals(x: Any, *, lazy: bool = False) -> nw.DataFrame[Any] | nw.LazyFra
         return x.collect() if isinstance(x, nw.LazyFrame) else x
 
 
-def df_to_html(df, maxrows: int = 5) -> str:
+def df_to_html(df, maxrows: int = 5, *, more_than: int | None = None) -> str:
     """
     Convert a DataFrame to a Bootstrap-styled HTML table for display in chat.
 
@@ -325,6 +325,9 @@ def df_to_html(df, maxrows: int = 5) -> str:
         The DataFrame to convert (narwhals, native polars/pandas, or ibis.Table)
     maxrows : int, default=5
         Maximum number of rows to display
+    more_than
+        Set when `df` holds only the first rows of a larger result: the number
+        of rows the full result is known to exceed.
 
     Returns
     -------
@@ -346,7 +349,9 @@ def df_to_html(df, maxrows: int = 5) -> str:
 
     # Generate HTML table
     table_html = GT(df_short).as_raw_html(make_page=False)
-    if nrow_full > maxrows:
+    if more_than is not None:
+        table_html += f"\n\n*(Showing {maxrows} of more than {more_than} rows)*\n"
+    elif nrow_full > maxrows:
         table_html += f"\n\n*(Showing {maxrows} of {nrow_full} rows)*\n"
 
     return table_html

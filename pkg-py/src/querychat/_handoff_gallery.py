@@ -109,6 +109,9 @@ def extract_query(
 
 
 def build_preview_table(value: object) -> str | None:
+    # The query tool nests the rows alongside a note when it truncates them
+    if isinstance(value, dict):
+        value = value.get("rows")
     if not isinstance(value, list) or not value:
         return None
     first = value[0]

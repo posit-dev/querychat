@@ -2,7 +2,7 @@
 
 import pytest
 
-from .conftest import xfail_ibis_duckdb2
+from .conftest import skip_ibis_duckdb2, xfail_ibis_duckdb2
 
 ibis = pytest.importorskip("ibis")
 
@@ -462,3 +462,49 @@ class TestIbisSourceEdgeCases:
             assert result.execute().shape[0] == 5
         finally:
             conn.disconnect()
+
+
+@skip_ibis_duckdb2
+def test_query_tool_executes_query_once(ibis_table, monkeypatch):
+    """Each execution is a full query against what may be a remote warehouse."""
+    from querychat._datasource import IbisSource
+    from querychat._query_executor import DataSourceExecutor
+    from querychat.tools import _query_impl
+
+    backend_class = type(ibis_table.get_backend())
+    executed = []
+    for method in ("execute", "to_pyarrow_batches"):
+        original = getattr(backend_class, method)
+
+        def recording(self, expr, *args, original=original, **kwargs):
+            executed.append(expr)
+            return original(self, expr, *args, **kwargs)
+
+        monkeypatch.setattr(backend_class, method, recording)
+
+    executor = DataSourceExecutor({"employees": IbisSource(ibis_table, "employees")})
+    result = _query_impl(executor)(
+        "SELECT id FROM employees UNION ALL SELECT id + 5 FROM employees ORDER BY id"
+    )
+
+    assert result.value == [{"id": i} for i in range(1, 11)]
+    assert "Showing 5 of 10 rows" in result.extra["display"].markdown
+    assert len(executed) == 1
+
+
+@xfail_ibis_duckdb2
+def test_filter_validation_executes_query_once(ibis_table, monkeypatch):
+    from querychat._datasource import IbisSource
+
+    source = IbisSource(ibis_table, "employees")
+    original = ibis.Table.execute
+    executed = []
+
+    def recording(self, *args, **kwargs):
+        executed.append(self)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(ibis.Table, "execute", recording)
+
+    assert source.query_has_rows("SELECT * FROM employees", require_all_columns=True)
+    assert len(executed) == 1

@@ -92,7 +92,7 @@ When the user asks you to filter or sort the dashboard, e.g. "Show me..." or "Wh
 - You MUST specify the `table` parameter to indicate which table to filter
 - The query MUST return all columns from the specified table's schema (you can use `SELECT *`)
 - Use a single SQL query even if complex (subqueries and CTEs are fine)
-- Optimize for **readability over efficiency**
+- Keep queries **readable**, but filter large tables before joining or aggregating them
 - Include SQL comments to explain complex logic
 - No confirmation messages are needed: the user will see your query in the dashboard.
 

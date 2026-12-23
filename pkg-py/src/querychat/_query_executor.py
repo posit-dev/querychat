@@ -18,7 +18,7 @@ from ._datasource import (
     format_schema,
     quote_identifier,
 )
-from ._utils import check_query
+from ._utils import as_narwhals, check_query
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -52,6 +52,10 @@ class QueryExecutor(ABC):
     def test_query(
         self, query: str, *, table_name: str, require_all_columns: bool = False
     ) -> None: ...
+
+    def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
+        """Run a query and return at most its first ``limit`` rows."""
+        return as_narwhals(self.execute_query(query)).head(limit)
 
     @abstractmethod
     def get_db_type(self) -> str: ...
@@ -204,6 +208,9 @@ class PolarsSQLExecutor(QueryExecutor):
                 result_columns, self._table_columns[table_name]
             )
 
+    def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
+        return as_narwhals(self.execute_query(query).head(limit))
+
     def get_db_type(self) -> str:
         return "Polars"
 
@@ -241,6 +248,9 @@ class DataSourceExecutor(QueryExecutor):
         self._data_sources[table_name].test_query(
             query, require_all_columns=require_all_columns
         )
+
+    def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
+        return self._primary.fetch_rows(query, limit)
 
     def get_db_type(self) -> str:
         return self._primary.get_db_type()

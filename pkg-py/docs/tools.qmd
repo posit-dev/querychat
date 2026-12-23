@@ -41,13 +41,13 @@ app = qc.app()
 
 The other data updating tool is `reset_dashboard`, which clears any active filters and returns the data table to its original unfiltered state. The LLM typically uses this when users say "reset", "start over", or "clear filters".
 
-## Data analysis
+## Data analysis {#data-analysis}
 
 When a user asks analytical questions like "What is the average...?", "How many...?", or "Which item has the highest...?", the LLM generates a SQL query and requests a call to the `query` tool. Unlike the data updating tools, this tool will not update any reactive values. Instead, it will:
 
 1. Execute the SQL query
 2. Display both the SQL query and results in the UI
-3. Return the results back to the LLM for interpretation
+3. Return the results back to the LLM for interpretation (at most 50 rows; if there are more, the LLM is told to aggregate or filter instead)
 
 Here's an example of it in action:
 

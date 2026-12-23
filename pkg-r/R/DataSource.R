@@ -90,6 +90,17 @@ DataSource <- R6::R6Class(
     },
 
     #' @description
+    #' Execute a SQL query and return at most its first `n` rows. The default
+    #' truncates the result of `$execute_query()`.
+    #'
+    #' @param query SQL query string
+    #' @param n Maximum number of rows to return
+    #' @return A data frame with at most `n` rows
+    fetch_rows = function(query, n) {
+      utils::head(as.data.frame(self$execute_query(query)), n)
+    },
+
+    #' @description
     #' Get the unfiltered data as a data frame
     #'
     #' @return A data frame containing all data from the table

@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * **Faster iterative visualization, and support for layer-level data sources.** Visualization queries now execute as a whole through `ggsql.CachingReader`: the underlying SQL runs against your data source once and the result is memoized for the chat session, so re-rendering a chart with a different encoding no longer re-queries the source (a win for remote databases especially). Visualization layers can also draw from other relations in the query — e.g. raw points from the final `SELECT` with a summary line from a CTE — via `DRAW ... MAPPING ... FROM <source>`. Caching can be tuned or disabled with the `GGSQL_CACHE_TTL`, `GGSQL_CACHE_MAX_BYTES`, and `GGSQL_CACHE_DISABLED` environment variables. (#321)
 
+* Data dictionaries can now include `definitions`: named metrics and filters, such as how your organization calculates net revenue. The LLM sees each one's expression and is told to use it instead of writing its own.
+
 * In apps without the `"query"` tool, the LLM can now look up a column's values or range before filtering, instead of guessing how a value is spelled. It sees up to 20 values at a time.
 
 * When a dashboard filter matches no rows, the LLM is now told so, and can correct the filter instead of presenting an empty dashboard as a success.

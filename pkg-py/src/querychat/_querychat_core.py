@@ -15,11 +15,10 @@ __all__ = [
 import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Optional, TypedDict, Union
+from typing import TYPE_CHECKING, NotRequired, Optional, TypedDict, Union
 
 from chatlas import Chat, ContentToolRequest, ContentToolResult
 from chatlas.types import Content
-from typing_extensions import NotRequired
 
 from .tools import UpdateDashboardData
 

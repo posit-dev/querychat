@@ -24,6 +24,8 @@ from querychat._shiny import QueryChat
 from querychat._utils import MISSING
 from sqlalchemy import create_engine, text
 
+from .conftest import xfail_ibis_duckdb2
+
 
 @pytest.fixture(autouse=True)
 def set_dummy_api_key():
@@ -411,6 +413,7 @@ def ibis_backend_with_tables():
 
 
 class TestAddTablesIbis:
+    @xfail_ibis_duckdb2
     def test_auto_discovery_registers_all_tables(self, ibis_backend_with_tables):
         qc = QueryChatBase()
         with warnings.catch_warnings(record=True):
@@ -449,6 +452,7 @@ class TestAddTablesIbis:
         qc.add_tables(ibis_backend_with_tables, ["orders"])
         assert isinstance(qc._data_sources["orders"], IbisSource)
 
+    @xfail_ibis_duckdb2
     def test_system_prompt_built_exactly_once(self, ibis_backend_with_tables):
         qc = QueryChatBase()
         with warnings.catch_warnings(record=True) as w:

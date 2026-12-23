@@ -1,11 +1,3 @@
-# HandoffGalleryItem / is abstract
-
-    Code
-      HandoffGalleryItem(id = "query-1", title = "Query")
-    Condition
-      Error in `S7::new_object()`:
-      ! Can't construct an object from abstract class <HandoffGalleryItem>
-
 # handoff_state_record() / rejects non-inert values preserved by ellmer records
 
     Code

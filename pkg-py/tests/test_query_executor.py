@@ -21,6 +21,8 @@ from querychat._query_executor import (
 )
 from sqlalchemy import create_engine, text
 
+from .conftest import xfail_ibis_duckdb2
+
 
 @pytest.fixture
 def orders_source():
@@ -392,6 +394,7 @@ class TestDataSourceExecutor:
             Path(orders_db.name).unlink()
             Path(customers_db.name).unlink()
 
+    @xfail_ibis_duckdb2
     def test_shared_ibis_sources_support_cross_table_query(self, ibis_sources):
         executor = DataSourceExecutor(ibis_sources)
         result = executor.execute_query(

@@ -1,7 +1,16 @@
 """Shared pytest fixtures for querychat unit tests."""
 
+import duckdb
 import polars as pl
 import pytest
+
+# Strict, so CI fails once a fixed ibis is released and this can be removed.
+xfail_ibis_duckdb2 = pytest.mark.xfail(
+    int(duckdb.__version__.split(".")[0]) >= 2,
+    reason="https://github.com/ibis-project/ibis/issues/12196",
+    raises=AttributeError,
+    strict=True,
+)
 
 
 def _ggsql_render_works() -> bool:

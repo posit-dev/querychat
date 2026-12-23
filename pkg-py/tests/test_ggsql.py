@@ -20,6 +20,8 @@ from querychat._query_executor import (
 from querychat._viz_altair_widget import AltairWidget
 from querychat._viz_ggsql import ExecutorReader
 
+from .conftest import xfail_ibis_duckdb2
+
 
 def make_reader(source) -> ggsql.CachingReader:
     """Create a CachingReader over an ExecutorReader, as the viz tool does."""
@@ -309,6 +311,7 @@ class TestExecutorReaderResultTypes:
         pd.DataFrame({"x": [1, 2], "y": [3, 4]}).to_sql("t", eng, index=False)
         self.check(SQLAlchemySource(eng, "t"))
 
+    @xfail_ibis_duckdb2
     def test_ibis_source(self):
         ibis = pytest.importorskip("ibis")
         con = ibis.duckdb.connect()

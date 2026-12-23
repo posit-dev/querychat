@@ -223,7 +223,7 @@ def infer_facet_rows(chart: alt.FacetChart, columns: int) -> int:
     field = shorthand.split(":")[0]
     if field not in chart.data.columns:
         return 1
-    n = chart.data[field].nunique()
+    n = cast("int", chart.data[field].nunique())
     if n <= 0:
         return 1
     return math.ceil(n / max(columns, 1))

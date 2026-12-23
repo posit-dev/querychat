@@ -15,7 +15,6 @@ from ._datasource import (
     duckdb_column_meta,
     duckdb_column_stats,
     duckdb_lock_down,
-    format_schema,
     quote_identifier,
 )
 from ._utils import check_query
@@ -73,11 +72,6 @@ class QueryExecutor(ABC):
         metas = self.get_column_metas(table_name)
         self.populate_column_stats(table_name, metas, categorical_threshold)
         return metas
-
-    def get_schema(self, table_name: str, categorical_threshold: int) -> str:
-        return format_schema(
-            table_name, self.get_column_details(table_name, categorical_threshold)
-        )
 
     @staticmethod
     def _validate_missing_columns(

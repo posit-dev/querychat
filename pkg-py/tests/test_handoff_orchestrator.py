@@ -4,6 +4,7 @@ import asyncio
 import io
 import json
 import zipfile
+from typing import TYPE_CHECKING
 
 import chatlas
 import nbformat
@@ -31,6 +32,9 @@ from querychat._handoff_validation import HandoffValidationError
 from querychat.data import tips
 
 from .conftest import long_enough_source
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 @pytest.fixture(autouse=True)
@@ -157,26 +161,16 @@ class RecordingDataFrameSource(DataFrameSource):
         return super().get_data()
 
 
-class FakeExecutor:
-    def get_schema(
-        self,
-        table_name: str,
-        categorical_threshold: int,
-    ) -> str:
-        return f"Table {table_name}\nColumns: id (INTEGER)"
+DATA_DESCRIPTION = "Table tips\nColumns: id (INTEGER)"
 
 
-class RecordingExecutor(FakeExecutor):
+class RecordingDescribeData:
     def __init__(self) -> None:
-        self.schema_calls: list[str] = []
+        self.calls = 0
 
-    def get_schema(
-        self,
-        table_name: str,
-        categorical_threshold: int,
-    ) -> str:
-        self.schema_calls.append(table_name)
-        return super().get_schema(table_name, categorical_threshold)
+    def __call__(self) -> str:
+        self.calls += 1
+        return DATA_DESCRIPTION
 
 
 class FakeChatUI:
@@ -196,7 +190,7 @@ def make_session(
     chat: FakeChat | None = None,
     data_source: object | None = None,
     data_sources: dict[str, object] | None = None,
-    executor: object | None = None,
+    describe_data: Callable[[], str] = lambda: DATA_DESCRIPTION,
     chat_ui: object | None = None,
 ) -> HandoffOrchestrator:
     source = data_source or FakeDataSource()
@@ -205,8 +199,8 @@ def make_session(
         session=FakeSession(),
         chat=chat or FakeChat([]),
         data_sources=sources,
-        executor=executor or FakeExecutor(),
         chat_ui=chat_ui or FakeChatUI(),
+        describe_data=describe_data,
     )
 
 
@@ -741,7 +735,7 @@ class TestRevise:
         monkeypatch,
     ):
         source = RecordingDataFrameSource("tips")
-        executor = RecordingExecutor()
+        describe_data = RecordingDescribeData()
         chat = FakeChat(
             streams=[
                 [result_chunk(long_enough_source("csv source"), referenced_tables=["tips"])],
@@ -754,7 +748,7 @@ class TestRevise:
                 "tips": source,
                 "orders": FakeDataSource("orders"),
             },
-            executor=executor,
+            describe_data=describe_data,
         )
         original_bundle = orch.bundle_store.put({"tips.csv": b"original"})
         state = make_state()
@@ -778,11 +772,10 @@ class TestRevise:
             long_enough_source("external source"),
             referenced_tables=["tips"],
         )
-        assert executor.schema_calls == ["tips", "orders"]
+        assert describe_data.calls == 1
         correction_prompt = chat.system_prompts[1]
         assert correction_prompt is not None
-        assert "Table tips\nColumns: id (INTEGER)" in correction_prompt
-        assert "Table orders\nColumns: id (INTEGER)" in correction_prompt
+        assert DATA_DESCRIPTION in correction_prompt
         assert orch.bundle_store.get(original_bundle.bundle_id) is None
 
     def test_correction_cancellation_preserves_current_handoff(
@@ -832,11 +825,11 @@ class TestRevise:
 
     def test_normal_revision_does_not_load_schema(self):
         source = RecordingDataFrameSource("tips")
-        executor = RecordingExecutor()
+        describe_data = RecordingDescribeData()
         orch = make_session(
             FakeChat([result_chunk(long_enough_source("new source"), referenced_tables=["tips"])]),
             data_sources={"tips": source},
-            executor=executor,
+            describe_data=describe_data,
         )
         state = make_state()
         orch.store.remember(state)
@@ -846,7 +839,7 @@ class TestRevise:
         replacement = orch.store.get("a")
         assert replacement is not None
         assert replacement.source == long_enough_source("new source")
-        assert executor.schema_calls == []
+        assert describe_data.calls == 0
 
     def test_failed_external_data_correction_preserves_current_handoff(
         self,
@@ -1670,13 +1663,8 @@ class TestGenerate:
 
 
 class TestPrepareGeneration:
-    def test_includes_every_registered_schema(self):
-        orch = make_session(
-            data_sources={
-                "orders": FakeDataSource("orders"),
-                "customers": FakeDataSource("customers"),
-            }
-        )
+    def test_includes_the_data_description(self):
+        orch = make_session()
 
         plan = asyncio.run(
             orch.prepare_generation(
@@ -1685,8 +1673,7 @@ class TestPrepareGeneration:
             )
         )
 
-        assert "Table orders" in plan.system_prompt
-        assert "Table customers" in plan.system_prompt
+        assert DATA_DESCRIPTION in plan.system_prompt
 
     def test_requires_language(self):
         orch = make_session(data_source=FakeDataSource())

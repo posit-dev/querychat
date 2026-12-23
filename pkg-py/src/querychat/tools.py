@@ -9,7 +9,8 @@ from htmltools import Tag, tags
 from pydantic import Field
 from shinychat.types import ToolResultDisplay
 
-from ._datasource import ColumnMeta, format_schema
+from ._data_dict import describe_table
+from ._datasource import ColumnMeta  # noqa: TC001 (pydantic resolves it at runtime)
 from ._icons import bs_icon
 from ._tool_names import (
     TOOL_QUERY,
@@ -61,20 +62,12 @@ def _get_schema_impl(
             error = f"Table '{table_name}' not found. Available: {available}"
             return ContentToolResult(value=error, error=Exception(error))
 
-        dd = next((d for d in data_dicts if d.get_table(table_name) is not None), None)
-        if dd is not None:
-            columns = dd.get_table_schema(table_name, executor, categorical_threshold)
-        else:
-            columns = executor.get_column_details(table_name, categorical_threshold)
-
-        schema_text = format_schema(table_name, columns)
-        if dd is not None:
-            tspec = dd.get_table(table_name)
-            if tspec is not None and tspec.constraints:
-                rendered = "\n".join(f"- {c}" for c in tspec.constraints)
-                schema_text += f"\n\nTable constraints:\n{rendered}"
+        description = describe_table(
+            table_name, data_dicts, executor, categorical_threshold
+        )
+        columns = description.columns
         return GetSchemaResult(
-            value=schema_text,
+            value=description.text,
             table_name=table_name,
             columns=columns,
             extra={
@@ -105,8 +98,8 @@ def tool_get_schema(
     ----------
     data_dicts
         Data dictionaries with enriched column metadata. The first dict that
-        covers a requested table is used; tables not covered by any dict fall
-        back to live statistics from the executor.
+        covers a requested table is used; the executor fills in whatever it
+        doesn't say.
     executor
         The query executor to use for schema introspection.
     table_names
@@ -147,9 +140,7 @@ def _schema_table(columns: list[ColumnMeta]) -> Tag:
             )
 
         range_values = ""
-        if column.kind in ("numeric", "date") and (
-            column.min_val is not None or column.max_val is not None
-        ):
+        if column.min_val is not None or column.max_val is not None:
             # Open-ended bounds (allowed by the data-dict spec) render as '?'
             lo = column.min_val if column.min_val is not None else "?"
             hi = column.max_val if column.max_val is not None else "?"

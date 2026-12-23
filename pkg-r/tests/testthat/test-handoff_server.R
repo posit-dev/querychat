@@ -183,7 +183,7 @@ new_handoff_server_function <- function(
       session = session,
       chat = structure(list(), class = "MockChat"),
       data_sources = list(),
-      executor = new.env(parent = emptyenv()),
+      describe_data = function() "",
       chat_module = chat_module
     )
   }
@@ -263,7 +263,7 @@ new_server_snapshot_orchestrator <- function(
   orchestrator <- HandoffOrchestrator$new(
     chat = structure(list(), class = "MockChat"),
     data_sources = data_sources,
-    executor = new.env(parent = emptyenv()),
+    describe_data = function() "",
     view = view,
     store = store,
     bundle_store = bundle_store

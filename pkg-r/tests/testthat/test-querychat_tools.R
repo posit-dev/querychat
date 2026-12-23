@@ -656,6 +656,106 @@ describe("tool_get_schema()", {
     expect_match(text, "required", fixed = TRUE)
   })
 
+  it("gives the LLM everything the dictionary says about a table", {
+    executor <- local_executor(local_data_frame_source(new_test_df()))
+    data_dicts <- list(list(
+      tables = list(list(
+        name = "test_table",
+        description = "One row per test.",
+        details = "Test rows have id 0.",
+        columns = list(
+          list(name = "id", details = "Starts at 1.\nNever reused."),
+          list(name = "discount")
+        )
+      )),
+      relationships = list(
+        list(
+          join = "test_table.id = customers.id",
+          cardinality = "many-to-one",
+          description = "Who took the test.",
+          conflicts = list("name")
+        ),
+        list(
+          join = "parent.id = child.parent_id",
+          aliases = list(parent = "test_table", child = "test_table")
+        ),
+        list(join = "my_test_table.id = customers.id")
+      )
+    ))
+    tool <- tool_get_schema(data_dicts, executor, "test_table", 20)
+    text <- tool(table_name = "test_table")@value
+
+    expect_match(
+      text,
+      "Description: One row per test.\nDetails: Test rows have id 0.\nColumns:",
+      fixed = TRUE
+    )
+    expect_match(text, "  Details: Starts at 1. Never reused.", fixed = TRUE)
+    expect_match(
+      text,
+      "Documented in the data dictionary but not present in the table: discount.",
+      fixed = TRUE
+    )
+    expect_match(
+      text,
+      paste0(
+        "Relationships:\n",
+        "- test_table.id = customers.id (many-to-one): Who took the test. ",
+        "Same name, different meaning: name.\n",
+        "- parent.id = child.parent_id: Aliases: parent=test_table, child=test_table."
+      ),
+      fixed = TRUE
+    )
+    expect_no_match(text, "my_test_table", fixed = TRUE)
+  })
+
+  it("matches dictionary columns ignoring case", {
+    executor <- local_executor(local_data_frame_source(new_test_df()))
+    data_dicts <- list(list(
+      tables = list(list(
+        name = "test_table",
+        columns = list(list(name = "NAME", display = "restricted"))
+      ))
+    ))
+    tool <- tool_get_schema(data_dicts, executor, "test_table", 20)
+    text <- tool(table_name = "test_table")@value
+
+    expect_match(text, "[restricted:", fixed = TRUE)
+    expect_no_match(text, "Categorical values")
+    expect_no_match(text, "not present")
+  })
+
+  it("finds values when only one column needs them", {
+    df <- data.frame(region = c("east", "west"))
+    executor <- local_executor(local_data_frame_source(df))
+    tool <- tool_get_schema(list(), executor, "test_table", 20)
+    expect_match(
+      tool(table_name = "test_table")@value,
+      "Categorical values: 'east', 'west'",
+      fixed = TRUE
+    )
+  })
+
+  it("shows the documented range of a text column", {
+    executor <- local_executor(local_data_frame_source(new_test_df()))
+    data_dicts <- list(list(
+      tables = list(list(
+        name = "test_table",
+        columns = list(list(
+          name = "name",
+          range = list("a", NULL),
+          values = list("a", "b")
+        ))
+      ))
+    ))
+    tool <- tool_get_schema(data_dicts, executor, "test_table", 20)
+    expect_match(
+      tool(table_name = "test_table")@value,
+      "  Range: a to ?\n  Categorical values: 'a', 'b'",
+      fixed = TRUE
+    )
+  })
+
   it("returns schema text with a native rich display", {
     df_source <- local_data_frame_source(new_test_df())
     executor <- local_executor(df_source)

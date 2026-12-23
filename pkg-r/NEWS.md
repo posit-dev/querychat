@@ -10,7 +10,19 @@
 
 ## Bug fixes
 
+* Data dictionary `details` now reach the LLM, for the dictionary as a whole and for tables and columns. Previously they were silently ignored.
+
+* The LLM is now told when a data dictionary documents a column that isn't in the table, so it doesn't write queries against it.
+
+* Data dictionary columns now match the database's even if they're written in a different case (e.g. `order_id` in the dictionary and `ORDER_ID` in Snowflake). Previously they were ignored, including `display: restricted`.
+
+* A data dictionary `range` on a column stored as text, such as dates in SQLite, now reaches the LLM.
+
+* `/handoff` now makes use of your `data_dict`. Previously, generated dashboards and reports didn't take its descriptions, values, or relationships into account.
+
 * Unquoted `Y`/`N`/`Yes`/`No`/`On`/`Off` in a data dictionary (e.g. `values: [Y, N]`) are now read as text. Previously they were read as booleans, so the LLM was told the column contained `'TRUE'` and `'FALSE'`.
+
+* The LLM now sees a text column's values when it's the only column in the table that querychat has to look at, such as when your `data_dict` covers all the others.
 
 * Whole numbers above about 2.1 billion in a data dictionary (e.g. long IDs or `range: [0, 5000000000]`) now reach the LLM. Previously they were read as missing.
 

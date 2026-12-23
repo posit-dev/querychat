@@ -123,6 +123,25 @@ QueryChat <- R6::R6Class(
       private$.table_set
     },
 
+    # Describe all the data, for /handoff, which has its own system prompt
+    describe_data = function(table_set) {
+      schemas <- vapply(
+        table_set$table_names(),
+        function(table_name) {
+          table_set$executor()$get_schema(
+            table_name,
+            private$.categorical_threshold,
+            table_spec = find_table_spec(private$.data_dicts, table_name)
+          )
+        },
+        character(1)
+      )
+      dictionaries <- if (length(private$.data_dicts) > 0) {
+        table_set$system_prompt$generate_data_dicts_yaml()
+      }
+      paste(c(dictionaries, schemas), collapse = "\n\n")
+    },
+
     require_initialized = function(method_name) {
       private$require_table_set(method_name)
       invisible(NULL)
@@ -1372,6 +1391,7 @@ QueryChat <- R6::R6Class(
         table_set = table_set,
         greeting = self$greeting,
         client = create_session_client,
+        describe_data = function() private$describe_data(table_set),
         tools = self$tools,
         history = resolved_history,
         greeter = self$greeter,

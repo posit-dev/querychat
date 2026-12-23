@@ -262,6 +262,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><p>querychat now works with duckdb 2.0. Previously, querying polars or pyarrow data failed with <code>AttributeError: 'DuckDBPyConnection' object has no attribute 'pl'</code> (or <code>'fetch_arrow_table'</code>). ibis tables backed by duckdb still need <code>duckdb&lt;2</code> until <a href="https://github.com/ibis-project/ibis/issues/12196">ibis adds support</a>.</p></li>
 <li><p>JSON pins now fall back to <code>pin_read()</code> when DuckDB’s JSON extension cannot be installed or loaded, including on builds that disable extension loading. Native DuckDB JSON reading is retained when the extension is available.</p></li>
 <li><p>Fixed SQL code blocks (the visualization footer’s “Show Query” editor and the data drawer’s SQL editor) rendering illegibly in dark mode — light syntax-highlighted text on a forced light background. The code panel background now adapts to the app’s color mode. (#329)</p></li>
+<li><p>Charts over time periods (e.g.&nbsp;monthly totals) fail less often and label dates correctly, since the LLM is now told to convert timestamps to dates.</p></li>
 </ul>
 </section>
 </section>

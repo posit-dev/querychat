@@ -1,6 +1,14 @@
 # querychat (development version)
 
+## Breaking changes
+
+* Data dictionaries now follow the current [data-dict spec](https://data-dict.tidyverse.org/spec.html): `tables` must be a list of tables each with a `name` field (previously a mapping of name to definition), column `range` is a two-element `[min, max]` list, and `values` may be a value-to-label map. Update older dictionary files accordingly; `data-dict validate-spec` (from the data-dict CLI) checks a file against the spec. Files in the older mapping format, or with a `$version` that is invalid or predates the first spec version, fail with a descriptive error; files declaring a newer `$version` warn at load time but are still read on a best-effort basis. (#316)
+
 ## Bug fixes
+
+* Unquoted `Y`/`N`/`Yes`/`No`/`On`/`Off` in a data dictionary (e.g. `values: [Y, N]`) are now read as text. Previously they were read as booleans, so the LLM was told the column contained `'TRUE'` and `'FALSE'`.
+
+* Whole numbers above about 2.1 billion in a data dictionary (e.g. long IDs or `range: [0, 5000000000]`) now reach the LLM. Previously they were read as missing.
 
 * Charts over time periods (e.g. monthly totals) fail less often, since the LLM is now told to convert timestamps to dates.
 

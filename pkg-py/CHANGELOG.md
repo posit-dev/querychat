@@ -13,9 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+* `DataDict` now follows the current [data-dict spec](https://data-dict.tidyverse.org/spec.html): `tables` is a list of tables each with a `name` field (previously a mapping of name to definition), column `range` is a two-element `[min, max]` list, `values` may be a value-to-label map, and `constraints` may include assertion objects. Files written in the older mapping format, or with a `$version` that is invalid or predates the first spec version, fail with a descriptive error explaining how to update. Files declaring a `$version` newer than the spec version querychat understands are still read on a best-effort basis (unknown fields are ignored), with a warning. (#316)
+
 * querychat now requires Python 3.11 or later, matching duckdb 2.0.
 
 ### Bug fixes
+
+* Unquoted `Yes`/`No`/`On`/`Off` in a data dictionary (e.g. `values: [Yes, No]`) are now read as text. Previously they were read as booleans, so the LLM was told the column contained `'True'` and `'False'`.
 
 * querychat now works with duckdb 2.0. Previously, querying polars or pyarrow data failed with `AttributeError: 'DuckDBPyConnection' object has no attribute 'pl'` (or `'fetch_arrow_table'`). ibis tables backed by duckdb still need `duckdb<2` until [ibis adds support](https://github.com/ibis-project/ibis/issues/12196).
 

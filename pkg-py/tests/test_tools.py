@@ -19,6 +19,7 @@ from querychat.tools import (
     _query_impl,
     tool_get_schema,
     tool_reset_dashboard,
+    tool_update_dashboard,
 )
 
 
@@ -370,6 +371,41 @@ def test_get_schema_includes_table_constraints() -> None:
     result = tool.func(table_name="orders")
     assert "Table constraints:" in result.value
     assert "- amount >= 0 (Non-negative)" in result.value
+
+
+NO_ROWS = (
+    "Dashboard updated, but no rows matched. Check any text values with `{}`. "
+    "If the filter is correct, tell the user there are no matches."
+)
+
+
+@pytest.mark.parametrize(
+    ("condition", "has_tool_query", "expected"),
+    [
+        (
+            "x = 1",
+            True,
+            "Dashboard updated. Use `querychat_query` tool to review results, if needed.",
+        ),
+        ("x = 1", False, "Dashboard updated."),
+        ("x = 99", True, NO_ROWS.format("querychat_query")),
+        ("x = 99", False, NO_ROWS.format("querychat_lookup_values")),
+    ],
+)
+def test_update_dashboard_reports_whether_rows_matched(
+    executor, condition, has_tool_query, expected
+):
+    updates: list[UpdateDashboardData] = []
+    tool = tool_update_dashboard(
+        executor, ["test_table"], updates.append, has_tool_query=has_tool_query
+    )
+
+    query = f"SELECT * FROM test_table WHERE {condition}"
+    result = tool.func(table="test_table", query=query, title="t")
+
+    assert result.value == expected
+    assert result.error is None
+    assert updates == [{"table": "test_table", "query": query, "title": "t"}]
 
 
 @pytest.mark.parametrize(("n", "truncated"), [(0, False), (50, False), (51, True)])

@@ -172,6 +172,27 @@ TblSqlSource <- R6::R6Class(
     },
 
     #' @description
+    #' Look up the distinct values of a text column, or the range of a numeric
+    #' or date column
+    #'
+    #' @param column Name of the column
+    #' @param search For text columns, only return values containing every word
+    #'   in this string, ignoring case
+    #' @param limit Maximum number of values to return
+    #' @return A list with elements `kind` (`"text"`, `"range"`, or `"other"`),
+    #'   `sql_type`, `values`, and `range`
+    lookup_column = function(column, search = NULL, limit) {
+      lookup_column_impl(
+        private$.conn,
+        self$table_name,
+        column,
+        search = search,
+        limit = limit,
+        prep_query = self$prep_query
+      )
+    },
+
+    #' @description
     #' Prepare a generic `SELECT * FROM ____` query to work with the SQL tibble
     #'
     #' @param query SQL query as a string

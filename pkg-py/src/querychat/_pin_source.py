@@ -14,6 +14,7 @@ from ._datasource import (
     duckdb_column_meta,
     duckdb_column_stats,
     duckdb_lock_down,
+    first_row_sql,
     format_schema,
     quote_identifier,
 )
@@ -326,9 +327,7 @@ class PinSource(DataSource[nw.DataFrame]):
     ) -> nw.DataFrame:
         check_query(query)
         normalized = query.rstrip().removesuffix(";")
-        result = _convert_result(
-            self._conn.sql(f"SELECT * FROM ({normalized}) AS subquery LIMIT 1")
-        )
+        result = _convert_result(self._conn.sql(first_row_sql(normalized)))
 
         if require_all_columns:
             result_columns = set(result.columns)

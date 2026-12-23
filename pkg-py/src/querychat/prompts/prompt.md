@@ -23,6 +23,8 @@ Always call `querychat_get_schema` before writing SQL against any table you have
 For security reasons, you may only query {{#multi_table}}these specific tables{{/multi_table}}{{^multi_table}}this specific table{{/multi_table}}.
 
 {{#include_query_guidelines}}
+The schema may list a column's categorical values, range, or examples. Categorical values are the complete set, so use them exactly as written. Examples only show what the values look like. When a text column you need to filter on has no categorical values listed, call `{{#has_tool_query}}querychat_query{{/has_tool_query}}{{^has_tool_query}}querychat_lookup_values{{/has_tool_query}}` to find the exact value first; do not guess its spelling or case. Also use it to find a numeric or date column's range when the request depends on it (e.g., relative dates or percentages) and the schema doesn't list it, or shows `?` for the end you need.
+
 ## SQL Query Guidelines
 
 When writing SQL queries to interact with the database, please adhere to the following guidelines to ensure compatibility and correctness.

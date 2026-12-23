@@ -40,6 +40,7 @@ from .tools import (
     ResetDashboardCallback,
     UpdateDashboardData,
     tool_get_schema,
+    tool_lookup_values,
     tool_query,
     tool_reset_dashboard,
     tool_update_dashboard,
@@ -302,13 +303,19 @@ class QueryChatBase(Generic[IntoFrameT]):
             user_reset = reset_dashboard or (lambda _table: None)
             chat.register_tool(
                 tool_update_dashboard(
-                    executor, table_names, update_fn, multi_table=multi_table
+                    executor,
+                    table_names,
+                    update_fn,
+                    multi_table=multi_table,
+                    has_tool_query="query" in resolved_tools,
                 )
             )
             chat.register_tool(tool_reset_dashboard(user_reset, table_names))
 
         if "query" in resolved_tools:
             chat.register_tool(tool_query(executor, multi_table=multi_table))
+        else:
+            chat.register_tool(tool_lookup_values(self._data_dicts, executor, table_names))
 
         if "visualize" in resolved_tools:
             viz_fn = visualize or (lambda _: None)

@@ -215,6 +215,26 @@ DBISource <- R6::R6Class(
     },
 
     #' @description
+    #' Look up the distinct values of a text column, or the range of a numeric
+    #' or date column
+    #'
+    #' @param column Name of the column
+    #' @param search For text columns, only return values containing every word
+    #'   in this string, ignoring case
+    #' @param limit Maximum number of values to return
+    #' @return A list with elements `kind` (`"text"`, `"range"`, or `"other"`),
+    #'   `sql_type`, `values`, and `range`
+    lookup_column = function(column, search = NULL, limit) {
+      lookup_column_impl(
+        private$.conn,
+        self$table_name,
+        column,
+        search = search,
+        limit = limit
+      )
+    },
+
+    #' @description
     #' Get all data from the table
     #'
     #' @return A data frame containing all data
@@ -262,11 +282,42 @@ format_constraint_entries <- function(constraints) {
   )
 }
 
+RESTRICTED_NOTE <- "[restricted: do not display in user-facing output]"
+
+RANGE_CLASSES <- c(
+  "integer",
+  "integer64",
+  "numeric",
+  "double",
+  "Date",
+  "POSIXct",
+  "POSIXt"
+)
+TEXT_CLASSES <- c("character", "factor")
+
 # Run a query and return at most `n` rows, always releasing the result set.
 fetch_rows_impl <- function(conn, query, n) {
   rs <- DBI::dbSendQuery(conn, query)
   on.exit(DBI::dbClearResult(rs), add = TRUE)
   DBI::dbFetch(rs, n = n)
+}
+
+# The R class of each column, as a named character vector. Reads one row, since
+# some drivers can't report column types without one.
+column_classes_impl <- function(
+  conn,
+  table_name,
+  columns = NULL,
+  prep_query = identity
+) {
+  # Use dbFetch(n=1) instead of LIMIT 1 for SQL Server compatibility
+  sample_query <- paste0(
+    "SELECT * FROM ",
+    DBI::dbQuoteIdentifier(conn, table_name)
+  )
+  sample_data <- fetch_rows_impl(conn, prep_query(sample_query), 1)
+  columns <- columns %||% names(sample_data)
+  vapply(columns, function(col) class(sample_data[[col]])[1], character(1))
 }
 
 # Returns a list of named lists (one per column) with all schema metadata.
@@ -292,25 +343,15 @@ build_column_details_impl <- function(
   numeric_columns <- character(0)
   text_columns <- character(0)
 
-  # Use dbFetch(n=1) instead of LIMIT 1 for SQL Server compatibility
-  sample_query <- paste0(
-    "SELECT * FROM ",
-    DBI::dbQuoteIdentifier(conn, table_name)
-  )
-  rs <- DBI::dbSendQuery(conn, prep_query(sample_query))
-  sample_data <- DBI::dbFetch(rs, n = 1)
-  DBI::dbClearResult(rs)
+  col_classes <- column_classes_impl(conn, table_name, columns, prep_query)
 
   for (col in columns) {
     spec <- documented[[col]]
-    col_class <- class(sample_data[[col]])[1]
+    col_class <- col_classes[[col]]
     # Live stats would expose real values of restricted columns to the LLM
     is_restricted <- identical(spec[["display"]], "restricted")
 
-    if (
-      col_class %in%
-        c("integer", "numeric", "double", "Date", "POSIXct", "POSIXt")
-    ) {
+    if (col_class %in% RANGE_CLASSES) {
       numeric_columns <- c(numeric_columns, col)
       # Spec `range` and `values` both replace live min/max stats, so skip
       # the aggregates (a wasted scan on remote tables) when either is set.
@@ -335,7 +376,7 @@ build_column_details_impl <- function(
           )
         )
       }
-    } else if (col_class %in% c("character", "factor")) {
+    } else if (col_class %in% TEXT_CLASSES) {
       text_columns <- c(text_columns, col)
       if (!is_restricted && is.null(spec[["values"]])) {
         select_parts <- c(
@@ -410,7 +451,7 @@ build_column_details_impl <- function(
   # Build structured column details (NA_character_ serialises to JSON null via jsonlite)
   lapply(columns, function(col) {
     spec <- documented[[col]]
-    col_class <- class(sample_data[[col]])[1]
+    col_class <- col_classes[[col]]
     sql_type <- spec[["type"]] %||% r_class_to_sql_type(col_class)
 
     min_val <- NA_character_
@@ -523,7 +564,7 @@ format_schema_from_details <- function(
     if (!is.na(col$display) && identical(col$display, "restricted")) {
       line <- paste(
         line,
-        "  [restricted: do not display in user-facing output]",
+        paste0("  ", RESTRICTED_NOTE),
         sep = "\n"
       )
     }
@@ -675,6 +716,7 @@ r_class_to_sql_type <- function(r_class) {
   switch(
     r_class,
     "integer" = "INTEGER",
+    "integer64" = "INTEGER",
     "numeric" = "FLOAT",
     "double" = "FLOAT",
     "logical" = "BOOLEAN",

@@ -158,6 +158,16 @@ find_table_spec <- function(data_dicts, table_name) {
   NULL
 }
 
+# Whether a column is marked as not for user-facing output.
+is_restricted_column <- function(data_dicts, table_name, column) {
+  for (spec in find_table_spec(data_dicts, table_name)[["columns"]]) {
+    if (identical(spec[["name"]], column)) {
+      return(identical(spec[["display"]], "restricted"))
+    }
+  }
+  FALSE
+}
+
 relationship_involves <- function(relationship, table_name) {
   text <- paste(
     c(

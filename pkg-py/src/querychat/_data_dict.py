@@ -485,6 +485,17 @@ def describe_table(
     return TableDescription(columns, format_schema(table_name, columns))
 
 
+def is_restricted(data_dicts: list[DataDict], table_name: str, column: str) -> bool:
+    """Whether a column is marked as not for user-facing output."""
+    for dd in data_dicts:
+        spec = dd.get_table(table_name)
+        if spec is not None:
+            return any(
+                c.name == column and c.display == "restricted" for c in spec.columns
+            )
+    return False
+
+
 def format_table_entry(dd: DataDict, spec: TableSpec, columns: list[ColumnMeta]) -> str:
     sections = [
         format_schema(

@@ -807,6 +807,72 @@ describe("tool_get_schema()", {
   })
 })
 
+describe("tool_update_dashboard() result messages", {
+  no_rows <- paste(
+    "Dashboard updated, but no rows matched. Check any text values with `%s`.",
+    "If the filter is correct, tell the user there are no matches."
+  )
+
+  update <- function(executor, condition, has_tool_query) {
+    updates <- 0
+    tool <- tool_update_dashboard(
+      executor,
+      "test_table",
+      update_fn = function(query, title, table) updates <<- updates + 1,
+      has_tool_query = has_tool_query
+    )
+    result <- tool(
+      query = paste("SELECT * FROM test_table WHERE", condition, "-- note"),
+      title = "t",
+      table = "test_table"
+    )
+    expect_null(result@error)
+    expect_equal(updates, 1)
+    result@value
+  }
+
+  expect_messages <- function(executor) {
+    expect_equal(
+      update(executor, "id = 1", TRUE),
+      "Dashboard updated. Use `querychat_query` tool to review results, if needed."
+    )
+    expect_equal(update(executor, "id = 1", FALSE), "Dashboard updated.")
+    expect_equal(
+      update(executor, "id = 99", TRUE),
+      sprintf(no_rows, "querychat_query")
+    )
+    expect_equal(
+      update(executor, "id = 99", FALSE),
+      sprintf(no_rows, "querychat_lookup_values")
+    )
+  }
+
+  it("report whether rows matched for data frames", {
+    skip_if_no_dataframe_engine()
+    expect_messages(local_executor(local_data_frame_source(new_test_df())))
+  })
+
+  it("report whether rows matched for databases", {
+    db <- local_sqlite_connection(new_test_df())
+    expect_messages(local_executor(DBISource$new(db$conn, "test_table")))
+
+    skip_if_not_installed("dbplyr")
+    skip_if_not_installed("dplyr")
+    tbl <- dplyr::tbl(db$conn, "test_table")
+    expect_messages(local_executor(TblSqlSource$new(tbl)))
+  })
+
+  it("report whether rows matched for multiple data frames", {
+    skip_if_not_installed("duckdb")
+    executor <- build_query_executor(list(
+      test_table = local_data_frame_source(new_test_df()),
+      other = local_data_frame_source(new_test_df(), "other")
+    ))
+    withr::defer(executor$cleanup())
+    expect_messages(executor)
+  })
+})
+
 describe("tool_query() row cap", {
   skip_if_no_dataframe_engine()
 

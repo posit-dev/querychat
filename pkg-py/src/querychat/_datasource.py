@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Generic, Literal, cast
@@ -7,7 +8,9 @@ from typing import TYPE_CHECKING, Any, Generic, Literal, cast
 import duckdb
 import narwhals.stable.v1 as nw
 from narwhals.stable.v1.typing import IntoDataFrameT, IntoFrameT
-from sqlalchemy import inspect, text
+from sqlalchemy import column as sa_column
+from sqlalchemy import func, inspect, select, text
+from sqlalchemy import table as sa_table
 from sqlalchemy.sql import sqltypes
 
 from ._df_compat import read_sql, rows_to_frame
@@ -22,6 +25,7 @@ if TYPE_CHECKING:
     import polars as pl
     from ibis.backends.sql import SQLBackend
     from ibis.expr.datatypes import DataType as IbisDataType
+    from ibis.expr.types import NumericColumn, StringColumn, StringScalar
     from sqlalchemy.engine import Connection, Engine
 
 
@@ -79,6 +83,8 @@ class ColumnMeta:
     """Time zone for datetime columns, from the data dictionary."""
 
 
+RESTRICTED_NOTE = "[restricted: do not display in user-facing output]"
+
 MAX_SCHEMA_EXAMPLES = 5
 """Maximum number of data-dict example values shown per column in schema text."""
 
@@ -109,7 +115,7 @@ def format_column(col: ColumnMeta) -> list[str]:
     lines = [header]
 
     if col.display == "restricted":
-        lines.append("  [restricted: do not display in user-facing output]")
+        lines.append(f"  {RESTRICTED_NOTE}")
     if col.label:
         lines.append(f"  Label: {col.label}")
     if col.time_zone:
@@ -177,6 +183,63 @@ def duckdb_column_meta(name: str, duckdb_type: Any) -> ColumnMeta:
 def quote_identifier(name: str) -> str:
     """Return ``name`` as a double-quoted SQL identifier."""
     return '"' + name.replace('"', '""') + '"'
+
+
+def first_row_sql(query: str) -> str:
+    """Wrap a query to return only its first row."""
+    # The newlines keep a trailing `--` comment from swallowing the wrapper
+    return f"SELECT * FROM (\n{query}\n) AS subquery LIMIT 1"
+
+
+def lookup_values_sql(
+    table_name: str, column: str, search: str | None, limit: int
+) -> str:
+    """Build SQL for a column's distinct values containing every word in ``search``."""
+    col = quote_identifier(column)
+    conditions = [f"{col} IS NOT NULL"]
+    for word in search_words(search):
+        pattern = like_pattern(word).replace("'", "''")
+        conditions.append(f"LOWER({col}) LIKE LOWER('{pattern}') ESCAPE '!'")
+    return (
+        f"SELECT DISTINCT {col} AS value FROM {quote_identifier(table_name)} "
+        f"WHERE {' AND '.join(conditions)} ORDER BY 1 LIMIT {limit}"
+    )
+
+
+def lookup_range_sql(table_name: str, column: str) -> str:
+    """Build SQL for a column's minimum and maximum."""
+    col = quote_identifier(column)
+    return (
+        f"SELECT MIN({col}) AS min_value, MAX({col}) AS max_value "
+        f"FROM {quote_identifier(table_name)}"
+    )
+
+
+def search_words(search: str | None) -> list[str]:
+    return (search or "").split()
+
+
+def like_pattern(word: str) -> str:
+    """Build a LIKE pattern matching ``word`` literally, using ``!`` as the escape."""
+    return "%" + re.sub(r"([!%_])", r"!\1", word) + "%"
+
+
+def values_from_result(result: Any) -> list[str]:
+    """Read the values from a one-column lookup result."""
+    return [str(row[0]) for row in as_narwhals(result).rows()]
+
+
+def range_from_result(result: Any) -> tuple[Any, Any]:
+    """Read the minimum and maximum from a one-row lookup result."""
+    rows = as_narwhals(result).rows()
+    # Some backends return no rows when aggregating an empty table
+    if not rows:
+        return None, None
+    low, high = rows[0]
+    # pandas represents a missing minimum as NaN or NaT, which don't equal themselves
+    if low is None or low != low:  # noqa: PLR0124
+        return None, None
+    return low, high
 
 
 def duckdb_column_stats(
@@ -293,16 +356,50 @@ class DataSource(ABC, Generic[IntoFrameT]):
         """Return column names and types without running stats queries."""
         ...
 
-    @abstractmethod
     def populate_column_stats(
         self, columns: list[ColumnMeta], categorical_threshold: int
     ) -> None:
-        """Populate min/max/categories on the given ColumnMeta list in place."""
-        ...
+        """
+        Populate min/max/categories on the given ColumnMeta list in place.
+
+        Does nothing by default. Sources whose data is already in memory
+        override this; for others, gathering stats could scan an entire remote
+        table.
+        """
+
+    def lookup_values(
+        self, column: str, *, search: str | None = None, limit: int
+    ) -> list[str]:
+        """
+        Return a text column's distinct, non-null values in sorted order.
+
+        Parameters
+        ----------
+        column
+            Name of the column.
+        search
+            Keep only values containing every whitespace-separated word in this
+            text, ignoring case.
+        limit
+            Maximum number of values to return.
+
+        """
+        sql = lookup_values_sql(self.table_name, column, search, limit)
+        return values_from_result(self.execute_query(sql))
+
+    def lookup_range(self, column: str) -> tuple[Any, Any]:
+        """Return a column's minimum and maximum, or ``(None, None)`` if it has no values."""
+        sql = lookup_range_sql(self.table_name, column)
+        return range_from_result(self.execute_query(sql))
 
     def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
         """Run a query and return at most its first ``limit`` rows."""
         return as_narwhals(self.execute_query(query)).head(limit)
+
+    def query_has_rows(self, query: str, *, require_all_columns: bool = False) -> bool:
+        """Validate a query like ``test_query()``, and return whether it matched any rows."""
+        result = self.test_query(query, require_all_columns=require_all_columns)
+        return as_narwhals(result).shape[0] > 0
 
     @abstractmethod
     def execute_query(self, query: str) -> IntoFrameT:
@@ -537,7 +634,7 @@ class DataFrameSource(DataSource[IntoDataFrameT]):
 
         """
         check_query(query)
-        result = self._conn.sql(f"{query} LIMIT 1")
+        result = self._conn.sql(first_row_sql(query))
         native_result = self._convert_result(result)
 
         if require_all_columns:
@@ -675,6 +772,31 @@ class SQLAlchemySource(DataSource[nw.DataFrame]):
         self, columns: list[ColumnMeta], categorical_threshold: int
     ) -> None:
         self._add_column_stats(columns, categorical_threshold)
+
+    def lookup_values(
+        self, column: str, *, search: str | None = None, limit: int
+    ) -> list[str]:
+        # SQLAlchemy Core renders quoting and row limits for each dialect
+        col = sa_column(column)
+        query = (
+            select(col).select_from(sa_table(self.table_name)).where(col.is_not(None))
+        )
+        for word in search_words(search):
+            query = query.where(
+                func.lower(col).like(func.lower(like_pattern(word)), escape="!")
+            )
+        query = query.distinct().order_by(col).limit(limit)
+        with self._get_connection() as conn:
+            return [str(value) for value in conn.execute(query).scalars()]
+
+    def lookup_range(self, column: str) -> tuple[Any, Any]:
+        col = sa_column(column)
+        query = select(func.min(col), func.max(col)).select_from(
+            sa_table(self.table_name)
+        )
+        with self._get_connection() as conn:
+            low, high = conn.execute(query).one()
+        return low, high
 
     def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
         check_query(query)
@@ -859,7 +981,7 @@ class SQLAlchemySource(DataSource[nw.DataFrame]):
         check_query(query)
         with self._get_connection() as conn:
             # Use read_sql with limit to get at most one row
-            limit_query = f"SELECT * FROM ({query}) AS subquery LIMIT 1"
+            limit_query = first_row_sql(query)
             try:
                 result = read_sql(text(limit_query), conn)
             except Exception:
@@ -967,6 +1089,30 @@ class PolarsLazySource(DataSource["pl.LazyFrame"]):
     ) -> None:
         self._add_column_stats(columns, self._lf, categorical_threshold)
 
+    def lookup_values(
+        self, column: str, *, search: str | None = None, limit: int
+    ) -> list[str]:
+        import polars as pl
+
+        value = pl.col("value")
+        lf = self._lf.select(pl.col(column).cast(pl.String).alias("value"))
+        lf = lf.filter(value.is_not_null())
+        for word in search_words(search):
+            lf = lf.filter(
+                value.str.to_lowercase().str.contains(word.lower(), literal=True)
+            )
+        return values_from_result(lf.unique().sort("value").head(limit))
+
+    def lookup_range(self, column: str) -> tuple[Any, Any]:
+        import polars as pl
+
+        return range_from_result(
+            self._lf.select(
+                pl.col(column).min().alias("min_value"),
+                pl.col(column).max().alias("max_value"),
+            )
+        )
+
     def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
         return as_narwhals(self.execute_query(query).head(limit))
 
@@ -1007,13 +1153,26 @@ class PolarsLazySource(DataSource["pl.LazyFrame"]):
             Query results as a Polars LazyFrame
 
         """
+        lf, _ = self._collect_first_row(query, require_all_columns=require_all_columns)
+        # Return the original LazyFrame (not the collected test result)
+        return lf
+
+    def query_has_rows(self, query: str, *, require_all_columns: bool = False) -> bool:
+        _, collected = self._collect_first_row(
+            query, require_all_columns=require_all_columns
+        )
+        return collected.height > 0
+
+    def _collect_first_row(
+        self, query: str, *, require_all_columns: bool
+    ) -> tuple[pl.LazyFrame, pl.DataFrame]:
+        """Validate a query, returning its full lazy result and its first row."""
         check_query(query)
 
         lf = self._ctx.execute(query)
 
         # Collect one row to catch runtime errors (e.g., division by zero)
-        test_lf = self._ctx.execute(f"SELECT * FROM ({query}) AS subquery LIMIT 1")
-        collected = test_lf.collect()
+        collected = self._ctx.execute(first_row_sql(query)).collect()
 
         if require_all_columns:
             result_columns = set(collected.columns)
@@ -1027,8 +1186,7 @@ class PolarsLazySource(DataSource["pl.LazyFrame"]):
                     f"Original columns: {original_list}"
                 )
 
-        # Return the original LazyFrame (not the collected test result)
-        return lf
+        return lf, collected
 
     def get_data(self) -> pl.LazyFrame:
         """
@@ -1052,7 +1210,7 @@ class PolarsLazySource(DataSource["pl.LazyFrame"]):
         if dtype.is_numeric():
             kind = "numeric"
             sql_type = "INTEGER" if dtype.is_integer() else "FLOAT"
-        elif dtype == pl.String:
+        elif dtype in (pl.String, pl.Categorical, pl.Enum):
             kind = "text"
             sql_type = "TEXT"
         elif dtype == pl.Date:
@@ -1183,6 +1341,27 @@ class IbisSource(DataSource["ibis.Table"]):
         self, columns: list[ColumnMeta], categorical_threshold: int
     ) -> None:
         self._add_column_stats(columns, self._table, categorical_threshold)
+
+    def lookup_values(
+        self, column: str, *, search: str | None = None, limit: int
+    ) -> list[str]:
+        import ibis
+
+        col = cast("StringColumn", self._table[column])
+        conditions = [col.notnull()]
+        for word in search_words(search):
+            pattern = cast("StringScalar", ibis.literal(word)).lower()
+            conditions.append(col.lower().contains(pattern))
+        # Filter before projecting: the predicates must belong to the relation
+        # being filtered, else Snowflake (ibis >= 12) raises IntegrityError.
+        values = self._table.filter(conditions).select(value=col).distinct()
+        return values_from_result(values.order_by("value").limit(limit))
+
+    def lookup_range(self, column: str) -> tuple[Any, Any]:
+        col = cast("NumericColumn", self._table[column])
+        return range_from_result(
+            self._table.aggregate(min_value=col.min(), max_value=col.max())
+        )
 
     def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
         import pyarrow as pa
@@ -1354,15 +1533,30 @@ class IbisSource(DataSource["ibis.Table"]):
             If require_all_columns is True and result is missing required columns
 
         """
+        result, _ = self._collect_first_row(
+            query, require_all_columns=require_all_columns
+        )
+        return result
+
+    def query_has_rows(self, query: str, *, require_all_columns: bool = False) -> bool:
+        _, collected = self._collect_first_row(
+            query, require_all_columns=require_all_columns
+        )
+        return collected.shape[0] > 0
+
+    def _collect_first_row(
+        self, query: str, *, require_all_columns: bool
+    ) -> tuple[ibis.Table, nw.DataFrame]:
+        """Validate a query, returning its full lazy result and its first row."""
         check_query(query)
 
         result = self._backend.sql(query)
 
         # Collect one row to validate and catch runtime errors
-        collected = result.limit(1).execute()
+        collected = as_narwhals(result.limit(1))
 
         if require_all_columns:
-            result_columns = set(as_narwhals(collected).columns)
+            result_columns = set(collected.columns)
             missing = set(self._colnames) - result_columns
             if missing:
                 missing_list = ", ".join(f"'{c}'" for c in sorted(missing))
@@ -1373,7 +1567,7 @@ class IbisSource(DataSource["ibis.Table"]):
                     f"Original columns: {original_list}"
                 )
 
-        return result
+        return result, collected
 
     def get_data(self) -> ibis.Table:
         return self._table

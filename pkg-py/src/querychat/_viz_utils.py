@@ -9,7 +9,7 @@ from htmltools import HTMLDependency, tags
 
 from .__version import __version__
 
-MIN_GGSQL_VERSION = (0, 5, 2)
+MIN_GGSQL_VERSION = (0, 6, 0)
 
 
 def has_viz_tool(tools: set[str] | None) -> bool:
@@ -28,7 +28,7 @@ def has_viz_deps() -> bool:
 
 
 def ggsql_version() -> tuple[int, ...]:
-    """Installed ggsql version as a comparable tuple (e.g. ``(0, 5, 2)``)."""
+    """Installed ggsql version as a comparable tuple (e.g. ``(0, 6, 0)``)."""
     raw = importlib.metadata.version("ggsql")
     parts: list[int] = []
     for piece in raw.split("."):

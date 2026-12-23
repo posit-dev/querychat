@@ -1,8 +1,11 @@
 """Tests for visualization tool functions."""
 
+import importlib.metadata
 import importlib.util
+import re
 from pathlib import Path
 
+import ggsql
 import narwhals.stable.v1 as nw
 import polars as pl
 import pytest
@@ -30,6 +33,21 @@ class TestVizDependencyCheck:
         from querychat._querychat_base import normalize_tools
 
         with pytest.warns(UserWarning, match="pip install querychat\\[viz\\]"):
+            resolved = normalize_tools(("visualize",), default=None)
+        assert resolved == set()
+
+    def test_outdated_ggsql_warns_and_drops_viz(self, monkeypatch):
+        """The prompts teach 0.6.0 syntax, which older ggsql can't parse."""
+        real_version = importlib.metadata.version
+        monkeypatch.setattr(
+            importlib.metadata,
+            "version",
+            lambda name: "0.5.2" if name == "ggsql" else real_version(name),
+        )
+
+        from querychat._querychat_base import normalize_tools
+
+        with pytest.warns(UserWarning, match=r"ggsql>=0\.6\.0"):
             resolved = normalize_tools(("visualize",), default=None)
         assert resolved == set()
 
@@ -84,6 +102,21 @@ def test_ggsql_syntax_reference_does_not_repeat_charts_vs_tables_note():
     assert "**Charts vs Tables**" not in syntax
 
 
+def complete_examples() -> list[str]:
+    syntax = (PROMPTS_DIR / "ggsql-syntax.md").read_text()
+    section = syntax.split("## Complete Examples")[1].split("## Important Notes")[0]
+    return re.findall(r"```sql\n(.*?)```", section, re.DOTALL)
+
+
+@pytest.mark.parametrize("query", complete_examples())
+def test_ggsql_syntax_reference_complete_examples_are_valid(query):
+    if "PLACE" in query:
+        pytest.xfail("ggsql.validate() rejects aesthetics set via PLACE ... SETTING")
+    validated = ggsql.validate(query)
+    assert validated.has_visual()
+    assert validated.valid(), validated.errors()
+
+
 def test_main_prompt_render_includes_ggsql_reference(data_source):
     system_prompt = QueryChatSystemPrompt(
         prompt_template=PROMPTS_DIR / "prompt.md",
@@ -135,7 +168,7 @@ class TestToolVisualize:
             "`VISUALISE` and `MAPPING` accept column names only, not SQL expressions "
             "or functions."
         ) in doc
-        assert "Do NOT include `LABEL title => ...` in the query" in doc
+        assert "Do NOT include `TITLE main => ...` in the query" in doc
         assert (
             "read the error message carefully and retry with a corrected query" in doc
         )

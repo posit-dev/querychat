@@ -84,13 +84,14 @@ class TestGgsqlValidate:
         GROUP BY date
         VISUALISE date AS x, total AS y
         DRAW line
-        LABEL title => 'Revenue Over Time'
+        TITLE main => 'Revenue Over Time'
         """
         validated = ggsql.validate(query)
+        assert validated.valid()
         assert "SELECT date, SUM(revenue)" in validated.sql()
         assert "GROUP BY date" in validated.sql()
         assert "VISUALISE date AS x" in validated.visual()
-        assert "LABEL title" in validated.visual()
+        assert "TITLE main" in validated.visual()
 
 
 @pytest.fixture(autouse=True)

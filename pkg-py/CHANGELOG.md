@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * querychat now requires Python 3.11 or later, matching duckdb 2.0.
 
+### Changes
+
+* Visualizations now require `ggsql>=0.6.0`, which renames some query syntax: the `LABEL` clause is now `TITLE`, and `SCALE ... RENAMING` is now `SCALE ... LABEL`. The LLM is now taught the new syntax; upgrade with `pip install -U "querychat[viz]"`. If you have `extra_instructions` or a custom `prompt_template` with ggsql examples, update them too. Charts using the old syntax in previously saved bookmarks won't be restored.
+
 ### Bug fixes
 
 * querychat now works with duckdb 2.0. Previously, querying polars or pyarrow data failed with `AttributeError: 'DuckDBPyConnection' object has no attribute 'pl'` (or `'fetch_arrow_table'`). ibis tables backed by duckdb still need `duckdb<2` until [ibis adds support](https://github.com/ibis-project/ibis/issues/12196).

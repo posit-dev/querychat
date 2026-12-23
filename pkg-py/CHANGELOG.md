@@ -23,8 +23,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * Fixed SQL code blocks (the visualization footer's "Show Query" editor and the data drawer's SQL editor) rendering illegibly in dark mode — light syntax-highlighted text on a forced light background. The code panel background now adapts to the app's color mode. (#329)
 
-* Pie and donut charts, charts with text labels, and charts with fixed annotations (e.g. a threshold line) now render instead of failing with an error.
-
 * Charts over time periods (e.g. monthly totals) fail less often and label dates correctly, since the LLM is now told to convert timestamps to dates.
 
 ## [0.9.0] - 2026-09-13

@@ -291,51 +291,6 @@ describe("tool_visualize_dashboard()", {
     expect_false(executed)
   })
 
-  it("reports the SQL error in a query with PLACE", {
-    # ggsql_validate() wrongly blames PLACE, which would hide the real mistake
-    ds <- local_data_frame_source(new_test_df())
-    session <- structure(
-      list(output = list(), ns = identity),
-      class = "MockShinySession"
-    )
-    tool <- tool_visualize_dashboard(ds, session = session)
-    expect_error(
-      tool(
-        ggsql = paste(
-          "SELECT nope FROM test_table VISUALISE nope AS x",
-          "DRAW histogram PLACE rule SETTING x => 3"
-        ),
-        title = "Bad"
-      ),
-      'column "nope" not found'
-    )
-  })
-
-  it("rejects an invalid layer without running SQL", {
-    ds <- local_data_frame_source(new_test_df())
-    executed <- FALSE
-    local_mocked_bindings(
-      execute_ggsql = function(...) {
-        executed <<- TRUE
-        rlang::abort("execute_ggsql should not be called")
-      },
-      .package = "querychat"
-    )
-    session <- structure(
-      list(output = list(), ns = identity),
-      class = "MockShinySession"
-    )
-    tool <- tool_visualize_dashboard(ds, session = session)
-    expect_error(
-      tool(
-        ggsql = "SELECT * FROM test_table VISUALISE value AS x DRAW histogram SETTING nope => 1",
-        title = "Bad"
-      ),
-      "not 'nope'"
-    )
-    expect_false(executed)
-  })
-
   it("does not fall back to stale QueryChat VISUALISE guidance for invalid ggsql", {
     ds <- local_data_frame_source(new_test_df())
     session <- structure(
@@ -528,6 +483,10 @@ describe("ggsql syntax reference", {
       query <- sub(pattern, "\\2", example, perl = TRUE)
 
       it(paste("renders the complete example:", name), {
+        skip_if(
+          grepl("PLACE", query),
+          "ggsql_validate() rejects valid PLACE layers until a release has posit-dev/ggsql#634"
+        )
         local_mocked_bindings(
           build_viz_footer = function(...) htmltools::tagList(),
           .package = "querychat"

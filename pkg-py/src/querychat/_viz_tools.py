@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import copy
 import io
-import re
 import warnings
 from typing import TYPE_CHECKING, Any, TypedDict
 from uuid import uuid4
@@ -22,14 +21,13 @@ from .__version import __version__
 from ._icons import bs_icon
 from ._tool_names import TOOL_VISUALIZE
 from ._utils import querychat_tool_starts_open, read_prompt_template, truncate_error
-from ._viz_altair_widget import AltairWidget, fit_chart_to_container, render_chart
+from ._viz_altair_widget import AltairWidget, fit_chart_to_container
 from ._viz_ggsql import ExecutorReader
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     import altair as alt
-    import ggsql
     from ipywidgets.widgets.widget import Widget
 
     from ._query_executor import QueryExecutor
@@ -190,7 +188,7 @@ def visualize_impl(
     update_fn: Callable[[VisualizeData], None],
 ) -> Callable[[str, str], ContentToolResult]:
     """Create the visualize implementation function."""
-    from ggsql import CachingReader, validate
+    from ggsql import CachingReader, VegaLiteWriter, validate
 
     # One CachingReader per chat client (this closure is created once per
     # client): the memo only pays off across viz calls within a session, and
@@ -214,7 +212,7 @@ def visualize_impl(
                     "Use querychat_query for queries without visualization."
                 )
 
-            if not validated.valid() and not may_be_valid_place(validated):
+            if not validated.valid():
                 raise ValueError(
                     "\n".join(error["message"] for error in validated.errors())
                 )
@@ -223,7 +221,7 @@ def visualize_impl(
                 reader = CachingReader(ExecutorReader(executor))
             spec = reader.execute(ggsql)
 
-            raw_chart = render_chart(spec)
+            raw_chart = VegaLiteWriter().render_chart(spec)
             altair_widget = AltairWidget(copy.deepcopy(raw_chart))
 
             try:
@@ -251,18 +249,6 @@ def visualize_impl(
             return ContentToolResult(value=markdown, error=Exception(error_msg))
 
     return visualize
-
-
-def may_be_valid_place(validated: ggsql.Validated) -> bool:
-    """
-    Whether validation errors may be false alarms about a PLACE layer.
-
-    ggsql's validation wrongly rejects valid PLACE layers, so layer errors in
-    queries that use PLACE are left for execution to catch.
-    """
-    return all(
-        re.match(r"Layer \d+: ", error["message"]) for error in validated.errors()
-    ) and bool(re.search(r"\bPLACE\b", validated.visual(), re.IGNORECASE))
 
 
 PNG_WIDTH = 500

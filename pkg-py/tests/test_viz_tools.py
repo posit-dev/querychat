@@ -14,7 +14,6 @@ from querychat._datasource import DataFrameSource
 from querychat._query_executor import DuckDBExecutor
 from querychat._system_prompt import QueryChatSystemPrompt
 from querychat._utils import read_prompt_template
-from querychat._viz_altair_widget import render_chart
 from querychat._viz_ggsql import ExecutorReader
 from querychat.tools import tool_visualize
 from querychat.types import VisualizeData, VisualizeResult
@@ -114,7 +113,20 @@ def complete_examples():
     syntax = (PROMPTS_DIR / "ggsql-syntax.md").read_text()
     section = syntax.split("## Complete Examples")[1].split("## Important Notes")[0]
     examples = re.findall(r"\*\*(.+?):\*\*\n```sql\n(.*?)```", section, re.DOTALL)
-    return [pytest.param(query, id=name) for name, query in examples]
+    return [
+        pytest.param(query, id=name, marks=ggsql_bug_marks(query))
+        for name, query in examples
+    ]
+
+
+def ggsql_bug_marks(query: str) -> list[pytest.MarkDecorator]:
+    if "PLACE" in query:
+        reason = "ggsql.validate() rejects valid PLACE layers until a release has posit-dev/ggsql#634"
+    elif "DRAW text" in query or "TO polar" in query:
+        reason = "ggsql emits specs that Altair rejects (posit-dev/ggsql#660)"
+    else:
+        return []
+    return [pytest.mark.xfail(reason=reason)]
 
 
 @pytest.fixture
@@ -191,9 +203,9 @@ def test_ggsql_syntax_reference_monthly_example_labels_months(example_executor):
     assert query is not None
     reader = ggsql.CachingReader(ExecutorReader(example_executor))
 
-    chart = render_chart(reader.execute(query[1]))
+    spec = ggsql.VegaLiteWriter().render(reader.execute(query[1]))
 
-    assert "Feb 2024" in vl_convert.vegalite_to_svg(chart.to_dict())
+    assert "Feb 2024" in vl_convert.vegalite_to_svg(spec)
 
 
 def test_main_prompt_render_includes_ggsql_reference(data_source):
@@ -356,41 +368,10 @@ class TestToolVisualize:
         monkeypatch.setattr(ggsql, "validate", lambda _query: FakeValidated())
 
         tool = tool_visualize(data_source, lambda _: None)
-        result = tool.func(ggsql="SELECT x VISUALISE x DRAW nope", title="Bad Viz")
+        result = tool.func(ggsql="SELECT x VISUALISE x DRAW point", title="Bad Viz")
 
         assert result.error is not None
         assert str(result.error) == "first ggsql error\nsecond ggsql error"
-
-    @pytest.mark.ggsql
-    def test_tool_rejects_invalid_layer_without_running_sql(
-        self, data_source, monkeypatch
-    ):
-        executed = []
-        monkeypatch.setattr(data_source, "execute_query", executed.append)
-        tool = tool_visualize(data_source, lambda _: None)
-        result = tool.func(
-            ggsql="SELECT x, y FROM test_data VISUALISE x, y DRAW point SETTING nope => 1",
-            title="Bad Viz",
-        )
-
-        assert result.error is not None
-        assert "not 'nope'" in str(result.error)
-        assert executed == []
-
-    @pytest.mark.ggsql
-    def test_tool_reports_sql_error_in_query_with_place(self, data_source):
-        """validate() wrongly blames PLACE, which would hide the real mistake."""
-        tool = tool_visualize(data_source, lambda _: None)
-        result = tool.func(
-            ggsql=(
-                "SELECT nope, y FROM test_data VISUALISE nope AS x, y "
-                "DRAW point PLACE rule SETTING y => 3"
-            ),
-            title="Bad Viz",
-        )
-
-        assert result.error is not None
-        assert 'column "nope" not found' in str(result.error)
 
     @pytest.mark.ggsql
     def test_tool_still_rejects_query_without_visualise(self, data_source):

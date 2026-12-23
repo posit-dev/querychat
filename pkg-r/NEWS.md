@@ -2,8 +2,6 @@
 
 ## Bug fixes
 
-* Visualizations with fixed annotations (e.g. a threshold line or text callout) now render instead of failing with an error about missing aesthetics.
-
 * Charts over time periods (e.g. monthly totals) fail less often, since the LLM is now told to convert timestamps to dates.
 
 # querychat 0.4.2

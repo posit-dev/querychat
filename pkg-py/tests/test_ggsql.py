@@ -19,7 +19,6 @@ from querychat._query_executor import (
 )
 from querychat._viz_altair_widget import AltairWidget
 from querychat._viz_ggsql import ExecutorReader
-from querychat._viz_utils import ggsql_version
 
 from .conftest import xfail_ibis_duckdb2
 
@@ -117,53 +116,6 @@ class TestAltairWidget:
         result = altair_widget.widget.chart.to_dict()
         assert "$schema" in result
         assert "vega-lite" in result["$schema"]
-
-    @pytest.mark.ggsql
-    @pytest.mark.parametrize(
-        "visual",
-        [
-            pytest.param("VISUALISE x, y DRAW text MAPPING g AS label", id="text"),
-            pytest.param(
-                "VISUALISE x, y DRAW text MAPPING g AS label "
-                "SETTING background => 'white'",
-                id="text-background",
-                marks=pytest.mark.skipif(
-                    ggsql_version() < (0, 6, 0), reason="added in ggsql 0.6.0"
-                ),
-            ),
-            pytest.param(
-                "VISUALISE x, y DRAW point DRAW text MAPPING g AS label FACET g",
-                id="faceted-text",
-            ),
-            pytest.param(
-                "VISUALISE x, y DRAW point PLACE rule SETTING y => 5", id="place-rule"
-            ),
-            pytest.param(
-                "VISUALISE x, y DRAW point "
-                "PLACE text SETTING x => 1, y => 5, label => 'Hi'",
-                id="place-text",
-            ),
-            pytest.param("VISUALISE g AS fill DRAW bar PROJECT TO polar", id="pie"),
-            pytest.param(
-                "VISUALISE g AS fill DRAW bar PROJECT TO polar "
-                "SETTING start => 0, end => 180",
-                id="half-circle",
-            ),
-            pytest.param("VISUALISE g AS angle DRAW bar PROJECT TO polar", id="rose"),
-        ],
-    )
-    def test_renders_charts_altair_would_reject(self, visual):
-        import ggsql
-
-        reader = ggsql.DuckDBReader("duckdb://memory")
-        reader.register(
-            "data", pl.DataFrame({"x": [1, 2, 3], "y": [4, 5, 6], "g": ["a", "b", "a"]})
-        )
-        spec = reader.execute(f"SELECT * FROM data {visual}")
-
-        chart = AltairWidget.from_ggsql(spec).widget.chart
-
-        assert "$schema" in chart.to_dict()
 
 
 class TestExecuteGgsql:

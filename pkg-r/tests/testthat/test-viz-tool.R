@@ -437,6 +437,28 @@ describe("ggsql syntax reference", {
     expect_identical(Filter(is_unknown, geoms), character())
   })
 
+  it("formats monthly labels when the database returns dates as text", {
+    skip_if_not_installed("RSQLite")
+    con <- DBI::dbConnect(RSQLite::SQLite(), ":memory:")
+    withr::defer(DBI::dbDisconnect(con))
+    orders <- data.frame(
+      order_date = c("2024-01-10 09:30:00", "2024-02-10 09:30:00"),
+      amount = c(1, 2)
+    )
+    DBI::dbWriteTable(con, "orders", orders)
+
+    pattern <- "(?s).*date formatting:\\*\\*\n```sql\n(.*?)```.*"
+    query <- sub(pattern, "\\1", syntax, perl = TRUE)
+    duckdb_month <- "CAST(DATE_TRUNC('month', order_date) AS DATE)"
+    sqlite_month <- "date(order_date, 'start of month')"
+    expect_match(query, duckdb_month, fixed = TRUE)
+    expect_match(syntax, sqlite_month, fixed = TRUE)
+    query <- sub(duckdb_month, sqlite_month, query, fixed = TRUE)
+
+    source <- DBISource$new(con, "orders")
+    expect_no_error(execute_ggsql(source, ggsql::ggsql_validate(query)))
+  })
+
   # The tables that the reference's complete examples query
   i <- 0:59
   days <- as.Date("2024-01-01") + 3 * i

@@ -186,7 +186,7 @@ SCALE fill TO viridis
 Match the chart type to what the user is trying to understand:
 
 - **Comparison across categories**: bar chart (`DRAW bar`, with `PROJECT y, x TO cartesian` for long labels). Order bars by value, not alphabetically.
-- **Trend over time**: line chart (`DRAW line`). Date columns get a date axis automatically.
+- **Trend over time**: line chart (`DRAW line`). For daily or coarser data, map a date (not a timestamp) and use `SCALE x VIA date`.
 - **Distribution of a single variable**: histogram (`DRAW histogram`) or density (`DRAW density`).
 - **Relationship between two numeric variables**: scatter plot (`DRAW point`), but prefer aggregation or heatmap if the dataset is large.
 - **Part-of-whole**: stacked bar chart (map subcategory to `fill`). Avoid pie charts — position along a common scale is easier to decode than angle.

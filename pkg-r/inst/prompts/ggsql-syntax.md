@@ -223,7 +223,7 @@ SCALE size TO (1, 10)            -- numeric output range
 
 **VIA** — transformation:
 ```sql
-SCALE x VIA date                 -- date axis from 'YYYY-MM-DD' strings
+SCALE x VIA date                 -- date axis from a DATE or 'YYYY-MM-DD' text (not timestamps)
 SCALE y VIA log10                -- base-10 logarithm
 SCALE y VIA sqrt                 -- square root
 ```
@@ -252,28 +252,34 @@ SCALE y FROM (0, 100) SETTING oob => 'squish'  -- squish out-of-bounds values to
 ```sql
 SCALE DISCRETE x RENAMING 'A' => 'Alpha', 'B' => 'Beta'
 SCALE CONTINUOUS x RENAMING * => '{} units'         -- template for all labels
-SCALE x RENAMING * => '{:time %b %Y}'              -- date label formatting
+SCALE x VIA date RENAMING * => '{:time %b %Y}'     -- date label formatting
 ```
 
 ### Date/Time Axes
 
-Date and timestamp columns get a temporal axis automatically. For daily or coarser data, always map a `DATE`: cast timestamps in the SELECT clause, including the result of `DATE_TRUNC` (e.g. `CAST(DATE_TRUNC('month', order_date) AS DATE) AS month`). Label formatting is unreliable on timestamp axes, and `SCALE x VIA date` is an error on them.
+For daily or coarser data, map a date (not a timestamp) and use `SCALE x VIA date`. Convert timestamps in the SELECT clause, including the result of `DATE_TRUNC`:
+
+- Most databases: cast to `DATE`, e.g. `CAST(DATE_TRUNC('month', order_date) AS DATE) AS month` (use your database's own truncation function).
+- SQLite: use `date(order_date, 'start of month')` or `date(order_date)`. Never `CAST(... AS DATE)`, which returns only the year.
+- Oracle: use `TO_CHAR(TRUNC(order_date, 'MM'), 'YYYY-MM-DD')`, since an Oracle `DATE` includes a time.
+
+For hourly or finer data, map the timestamp and omit `VIA date`, which is an error on timestamps. Label formatting is unreliable on timestamp axes.
 
 **Break intervals:**
 ```sql
-SCALE x SETTING breaks => 'month'        -- one break per month
-SCALE x SETTING breaks => '2 weeks'      -- every 2 weeks
-SCALE x SETTING breaks => '3 months'     -- quarterly
-SCALE x SETTING breaks => 'year'         -- yearly
+SCALE x VIA date SETTING breaks => 'month'        -- one break per month
+SCALE x VIA date SETTING breaks => '2 weeks'      -- every 2 weeks
+SCALE x VIA date SETTING breaks => '3 months'     -- quarterly
+SCALE x VIA date SETTING breaks => 'year'         -- yearly
 ```
 
 Valid units: `day`, `week`, `month`, `year` (for date); also `hour`, `minute`, `second` (for datetime/time).
 
 **Date label formatting** (strftime syntax):
 ```sql
-SCALE x RENAMING * => '{:time %b %Y}'       -- "Jan 2024"
-SCALE x RENAMING * => '{:time %B %d, %Y}'   -- "January 15, 2024"
-SCALE x RENAMING * => '{:time %b %d}'       -- "Jan 15"
+SCALE x VIA date RENAMING * => '{:time %b %Y}'       -- "Jan 2024"
+SCALE x VIA date RENAMING * => '{:time %B %d, %Y}'   -- "January 15, 2024"
+SCALE x VIA date RENAMING * => '{:time %b %d}'       -- "Jan 15"
 ```
 
 ### PROJECT Clause
@@ -350,6 +356,7 @@ LABEL subtitle => 'Q4 2024 data — Source: internal database'
 SELECT date, revenue, region FROM sales WHERE year = 2024
 VISUALISE date AS x, revenue AS y, region AS color
 DRAW line
+SCALE x VIA date
 LABEL x => 'Date', y => 'Revenue ($)'
 ```
 
@@ -422,7 +429,7 @@ WITH monthly AS (
 VISUALISE month AS x, total AS y FROM monthly
 DRAW line
 DRAW point
-SCALE x SETTING breaks => 'month' RENAMING * => '{:time %b %Y}'
+SCALE x VIA date SETTING breaks => 'month' RENAMING * => '{:time %b %Y}'
 LABEL y => 'Revenue ($)'
 ```
 
@@ -439,6 +446,7 @@ WITH daily AS (
 VISUALISE day AS x FROM daily
 DRAW ribbon MAPPING min_temp AS ymin, max_temp AS ymax SETTING opacity => 0.3
 DRAW line MAPPING avg_temp AS y
+SCALE x VIA date
 LABEL y => 'Temperature'
 ```
 

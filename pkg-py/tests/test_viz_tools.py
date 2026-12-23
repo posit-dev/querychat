@@ -10,13 +10,14 @@ import narwhals.stable.v1 as nw
 import polars as pl
 import pytest
 import vl_convert
-from querychat._datasource import DataFrameSource
-from querychat._query_executor import DuckDBExecutor
+from querychat._datasource import DataFrameSource, SQLAlchemySource
+from querychat._query_executor import DataSourceExecutor, DuckDBExecutor
 from querychat._system_prompt import QueryChatSystemPrompt
 from querychat._utils import read_prompt_template
 from querychat._viz_ggsql import ExecutorReader
 from querychat.tools import tool_visualize
 from querychat.types import VisualizeData, VisualizeResult
+from sqlalchemy import create_engine
 
 PROMPTS_DIR = Path(__file__).resolve().parents[1] / "src" / "querychat" / "prompts"
 
@@ -191,9 +192,7 @@ def test_ggsql_syntax_reference_complete_examples_render(query, example_executor
     assert isinstance(result.value, list), "PNG preview failed to render"
 
 
-@pytest.mark.ggsql
-def test_ggsql_syntax_reference_monthly_example_labels_months(example_executor):
-    """Label formats don't work on timestamp axes, so the example must use dates."""
+def monthly_example() -> str:
     syntax = (PROMPTS_DIR / "ggsql-syntax.md").read_text()
     query = re.search(
         r"\*\*CTE with aggregation and date formatting:\*\*\n```sql\n(.*?)```",
@@ -201,11 +200,42 @@ def test_ggsql_syntax_reference_monthly_example_labels_months(example_executor):
         re.DOTALL,
     )
     assert query is not None
-    reader = ggsql.CachingReader(ExecutorReader(example_executor))
+    return query[1]
 
-    spec = ggsql.VegaLiteWriter().render(reader.execute(query[1]))
 
-    assert "Feb 2024" in vl_convert.vegalite_to_svg(spec)
+def render_svg(executor, query: str) -> str:
+    reader = ggsql.CachingReader(ExecutorReader(executor))
+    return vl_convert.vegalite_to_svg(
+        ggsql.VegaLiteWriter().render(reader.execute(query))
+    )
+
+
+@pytest.mark.ggsql
+def test_ggsql_syntax_reference_monthly_example_labels_months(example_executor):
+    """Label formats don't work on timestamp axes, so the example must use dates."""
+    assert "Feb 2024" in render_svg(example_executor, monthly_example())
+
+
+@pytest.mark.ggsql
+def test_ggsql_syntax_reference_monthly_example_labels_months_from_text(tmp_path):
+    """SQLite has no date type, so its dates reach ggsql as 'YYYY-MM-DD' text."""
+    engine = create_engine(f"sqlite:///{tmp_path / 'orders.db'}")
+    with engine.begin() as conn:
+        conn.exec_driver_sql("CREATE TABLE orders (order_date TIMESTAMP, amount REAL)")
+        conn.exec_driver_sql(
+            "INSERT INTO orders VALUES ('2024-01-10 09:30:00', 1), "
+            "('2024-02-10 09:30:00', 2), ('2024-03-10 09:30:00', 3)"
+        )
+    executor = DataSourceExecutor({"orders": SQLAlchemySource(engine, "orders")})
+    duckdb_month = "CAST(DATE_TRUNC('month', order_date) AS DATE)"
+    sqlite_month = "date(order_date, 'start of month')"
+    query = monthly_example()
+    assert duckdb_month in query
+    assert sqlite_month in (PROMPTS_DIR / "ggsql-syntax.md").read_text()
+
+    svg = render_svg(executor, query.replace(duckdb_month, sqlite_month))
+
+    assert "Feb 2024" in svg
 
 
 def test_main_prompt_render_includes_ggsql_reference(data_source):

@@ -143,12 +143,6 @@ py-check-tests:  ## [py] Run python tests
 	@echo "🧪 Running tests with pytest"
 	uv run pytest pkg-py/tests --ignore=pkg-py/tests/playwright -p no:playwright
 
-.PHONY: py-check-tests-duckdb2
-py-check-tests-duckdb2:  ## [py] Run non-ibis python tests on duckdb 2
-	@echo ""
-	@echo "🦆 Running tests with duckdb 2"
-	uv run --with "duckdb>=2" pytest pkg-py/tests --ignore=pkg-py/tests/playwright -p no:playwright -k "not ibis"
-
 .PHONY: py-e2e-setup
 py-e2e-setup:  ## [py] Install Playwright browsers for e2e tests
 	@echo ""

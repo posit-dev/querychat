@@ -14,6 +14,7 @@ import pytest
 from playwright.sync_api import expect
 
 from .conftest import open_data_drawer, show_sql_query
+from .patterns import SQL_SURVIVED_FILTER
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -100,11 +101,9 @@ class Test01HelloApp:
         self.chat.set_user_input("Show survivors only")
         self.chat.send_user_input(method="click")
 
-        # SQL should filter by survived = 1 (or TRUE)
+        # SQL should filter to survivors
         sql_code = self.page.locator("bslib-code-editor#sql_editor textarea")
-        expect(sql_code).to_have_value(
-            re.compile(r"WHERE.*survived.*=.*(1|TRUE)", re.IGNORECASE), timeout=60000
-        )
+        expect(sql_code).to_have_value(SQL_SURVIVED_FILTER, timeout=60000)
 
     # ==================== Query Processing Tests ====================
 
@@ -113,11 +112,9 @@ class Test01HelloApp:
         self.chat.set_user_input("Show passengers who survived")
         self.chat.send_user_input(method="click")
 
-        # SQL should filter by survived = 1 (or TRUE)
+        # SQL should filter to survivors
         sql_code = self.page.locator("bslib-code-editor#sql_editor textarea")
-        expect(sql_code).to_have_value(
-            re.compile(r"WHERE.*survived.*=.*(1|TRUE)", re.IGNORECASE), timeout=60000
-        )
+        expect(sql_code).to_have_value(SQL_SURVIVED_FILTER, timeout=60000)
 
     def test_aggregation_query(self) -> None:
         """QUERY-02: Aggregation query result appears in chat."""

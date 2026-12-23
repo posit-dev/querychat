@@ -162,6 +162,16 @@ TblSqlSource <- R6::R6Class(
     },
 
     #' @description
+    #' Execute a SQL query and return at most its first `n` rows
+    #'
+    #' @param query SQL query string
+    #' @param n Maximum number of rows to return
+    #' @return A data frame (not a lazy tibble) with at most `n` rows
+    fetch_rows = function(query, n) {
+      super$fetch_rows(self$prep_query(query), n)
+    },
+
+    #' @description
     #' Prepare a generic `SELECT * FROM ____` query to work with the SQL tibble
     #'
     #' @param query SQL query as a string

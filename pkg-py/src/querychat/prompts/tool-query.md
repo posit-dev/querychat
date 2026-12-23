@@ -16,7 +16,8 @@ Always use SQL for counting, averaging, summing, and other calculations—NEVER 
 **Important guidelines:**
 
 - Queries must be valid {{db_type}} SQL SELECT statements
-- Optimize for readability over efficiency—use clear column aliases and SQL comments to explain complex logic
+- Keep queries readable, but filter large tables before joining or aggregating them. Use clear column aliases and SQL comments to explain complex logic
+- At most 50 rows are returned to you. Aggregate or filter in SQL rather than reading raw rows
 - Subqueries and CTEs are acceptable and encouraged for complex calculations
 - After receiving results, always present the key findings in your response text — the tool result starts collapsed by default, so don't assume the user has seen the raw data
 - If you are unsure whether to control visibility, omit `collapsed` and rely on the tool default behavior

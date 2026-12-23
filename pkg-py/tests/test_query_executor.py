@@ -449,3 +449,19 @@ def test_duckdb_executor_get_column_metas() -> None:
     executor = DuckDBExecutor({"t1": source1, "t2": source2})
     metas = executor.get_column_metas("t1")
     assert [m.name for m in metas] == ["id", "val"]
+
+
+def test_duckdb_connection_is_usable_after_validating_a_query() -> None:
+    sources = {
+        name: DataFrameSource(nw.from_native(pl.DataFrame({"id": [1, 2]})), name)
+        for name in ("t1", "t2")
+    }
+    executor = DuckDBExecutor(sources)
+    executor.test_query("SELECT * FROM t1", table_name="t1", require_all_columns=True)
+    assert executor.execute_query("SELECT * FROM t1").height == 2
+
+
+def test_duckdb_connection_is_usable_after_describing_numeric_columns() -> None:
+    source = DataFrameSource(nw.from_native(pl.DataFrame({"id": [1, 2]})), "t")
+    assert "Range: 1 to 2" in source.get_schema(categorical_threshold=10)
+    assert source.execute_query("SELECT * FROM t").height == 2

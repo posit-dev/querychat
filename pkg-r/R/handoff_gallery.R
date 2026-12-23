@@ -124,6 +124,10 @@ handoff_query_result_df <- function(value) {
     return(NULL)
   }
   df <- tryCatch(jsonlite::fromJSON(value), error = function(e) NULL)
+  # Truncated results nest the rows alongside a note
+  if (is.list(df) && !is.data.frame(df)) {
+    df <- df[["rows"]]
+  }
   if (is.data.frame(df)) df else NULL
 }
 

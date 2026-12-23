@@ -4,11 +4,13 @@ DataFrame compatibility: try polars first, fall back to pandas.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import narwhals.stable.v1 as nw
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from sqlalchemy.engine import Connection
     from sqlalchemy.sql.elements import TextClause
 
@@ -29,6 +31,31 @@ def read_sql(query: TextClause, conn: Connection) -> nw.DataFrame:
         import pandas as pd  # pyright: ignore[reportMissingImports]
 
         return nw.from_native(pd.read_sql_query(query, conn))
+    except ImportError:
+        pass
+
+    raise ImportError(f"SQLAlchemySource requires 'polars' or 'pandas'. {_INSTALL_MSG}")
+
+
+def rows_to_frame(columns: list[str], rows: Sequence[Sequence[Any]]) -> nw.DataFrame:
+    """Build a DataFrame from database rows."""
+    records = [tuple(row) for row in rows]
+    try:
+        import polars as pl  # pyright: ignore[reportMissingImports]
+
+        return nw.from_native(
+            pl.DataFrame(
+                records, schema=columns, orient="row", infer_schema_length=None
+            )
+        )
+    except Exception:  # noqa: S110
+        # Catches ImportError for polars, and values polars can't represent
+        pass
+
+    try:
+        import pandas as pd  # pyright: ignore[reportMissingImports]
+
+        return nw.from_native(pd.DataFrame.from_records(records, columns=columns))
     except ImportError:
         pass
 

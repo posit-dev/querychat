@@ -1,3 +1,5 @@
+QUERY_MAX_ROWS <- 50L
+
 #' @noRd
 GetSchemaResult <- S7::new_class(
   "GetSchemaResult",
@@ -273,7 +275,8 @@ querychat_tool_result <- function(
         )
         NULL
       },
-      query = executor$execute_query(query),
+      # One extra row reveals whether there are more than we show
+      query = executor$fetch_rows(query, QUERY_MAX_ROWS + 1L),
       reset = "The dashboard has been reset to show all data."
     ),
     error = function(err) err
@@ -281,15 +284,23 @@ querychat_tool_result <- function(
 
   is_error <- is_condition(res)
 
-  # Materialize lazy query results (e.g. TblSqlSource returns a lazy tbl)
-  if (!is_error && action == "query" && !is.data.frame(res)) {
-    res <- tryCatch(as.data.frame(res), error = function(err) err)
-    is_error <- is_condition(res)
+  truncated <- !is_error && action == "query" && nrow(res) > QUERY_MAX_ROWS
+  if (truncated) {
+    res <- utils::head(res, QUERY_MAX_ROWS)
   }
 
   output <- ""
   if (!is_error && action == "query") {
     output <- utils::capture.output(print(res))
+    if (truncated) {
+      output <- c(
+        output,
+        sprintf(
+          "(Showing the first %d rows. More rows matched.)",
+          QUERY_MAX_ROWS
+        )
+      )
+    }
     output <- paste(
       c(
         "\n\n<details open><summary>Result</summary>\n\n```",
@@ -320,7 +331,11 @@ querychat_tool_result <- function(
       # Send query results as a JSON string: ellmer no longer coerces data
       # frame tool values, and providers reject a raw JSON array.
       query = if (!is_error) {
-        jsonlite::toJSON(res, dataframe = "rows", auto_unbox = TRUE)
+        jsonlite::toJSON(
+          if (truncated) list(rows = res, note = truncated_note()) else res,
+          dataframe = "rows",
+          auto_unbox = TRUE
+        )
       },
       res
     )
@@ -346,6 +361,13 @@ querychat_tool_result <- function(
         }
       )
     )
+  )
+}
+
+truncated_note <- function() {
+  sprintf(
+    "Only the first %d rows are shown, but more matched. Aggregate or filter in SQL instead of relying on these rows.",
+    QUERY_MAX_ROWS
   )
 }
 

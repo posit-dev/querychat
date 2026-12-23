@@ -50,6 +50,7 @@ DBI::dbDisconnect(con, shutdown = TRUE)
     \item \href{#method-TblSqlSource-get_schema_result}{\code{TblSqlSource$get_schema_result()}}
     \item \href{#method-TblSqlSource-execute_query}{\code{TblSqlSource$execute_query()}}
     \item \href{#method-TblSqlSource-test_query}{\code{TblSqlSource$test_query()}}
+    \item \href{#method-TblSqlSource-fetch_rows}{\code{TblSqlSource$fetch_rows()}}
     \item \href{#method-TblSqlSource-prep_query}{\code{TblSqlSource$prep_query()}}
     \item \href{#method-TblSqlSource-get_data}{\code{TblSqlSource$get_data()}}
     \item \href{#method-TblSqlSource-cleanup}{\code{TblSqlSource$cleanup()}}
@@ -178,6 +179,29 @@ all original table columns (default: \code{FALSE})}
   }
   \subsection{Returns}{
     A data frame containing one row of results (or empty if no matches)
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-TblSqlSource-fetch_rows"></a>}}
+\if{latex}{\out{\hypertarget{method-TblSqlSource-fetch_rows}{}}}
+\subsection{\code{TblSqlSource$fetch_rows()}}{
+  Execute a SQL query and return at most its first \code{n} rows
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{TblSqlSource$fetch_rows(query, n)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{query}}{SQL query string}
+      \item{\code{n}}{Maximum number of rows to return}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    A data frame (not a lazy tibble) with at most \code{n} rows
   }
 }
 

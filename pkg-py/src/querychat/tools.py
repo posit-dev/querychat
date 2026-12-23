@@ -18,7 +18,6 @@ from ._tool_names import (
     TOOL_UPDATE_DASHBOARD,
 )
 from ._utils import (
-    as_narwhals,
     df_to_html,
     querychat_tool_starts_open,
     read_prompt_template,
@@ -39,6 +38,8 @@ if TYPE_CHECKING:
     from ._data_dict import DataDict
     from ._query_executor import QueryExecutor
 
+
+QUERY_MAX_ROWS = 50
 
 ResetDashboardCallback = Callable[[str], None]
 
@@ -417,11 +418,25 @@ def _query_impl(executor: QueryExecutor) -> Callable[..., ContentToolResult]:
         value = None
 
         try:
-            result_df = executor.execute_query(query)
-            nw_df = as_narwhals(result_df)
-            value = nw_df.rows(named=True)
+            # One extra row reveals whether there are more than we show
+            result = executor.fetch_rows(query, QUERY_MAX_ROWS + 1)
+            truncated = result.shape[0] > QUERY_MAX_ROWS
+            result = result.head(QUERY_MAX_ROWS)
 
-            tbl_html = df_to_html(result_df, maxrows=5)
+            value = result.rows(named=True)
+            if truncated:
+                value = {
+                    "rows": value,
+                    "note": f"Only the first {QUERY_MAX_ROWS} rows are shown, but "
+                    "more matched. Aggregate or filter in SQL instead of relying "
+                    "on these rows.",
+                }
+
+            tbl_html = df_to_html(
+                result,
+                maxrows=5,
+                more_than=QUERY_MAX_ROWS if truncated else None,
+            )
             markdown += "\n\n" + str(tbl_html)
 
         except Exception as e:

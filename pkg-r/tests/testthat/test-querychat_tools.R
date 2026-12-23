@@ -853,3 +853,39 @@ describe("tool_get_schema()", {
     expect_equal(result@extra$display$value_preview, "1 column")
   })
 })
+
+describe("tool_query() row cap", {
+  skip_if_no_dataframe_engine()
+
+  query_rows <- function(n) {
+    source <- local_data_frame_source(data.frame(x = 1:60), "t")
+    executor <- build_query_executor(list(t = source))
+    expect_equal(nrow(executor$execute_query("SELECT * FROM t")), 60)
+    tool_query(executor)(
+      query = sprintf("SELECT x FROM t WHERE x <= %d ORDER BY x", n)
+    )
+  }
+
+  it("doesn't change results of up to 50 rows", {
+    expect_equal(as.character(query_rows(0)@value), "[]")
+
+    result <- query_rows(50)
+    expect_equal(jsonlite::fromJSON(result@value), data.frame(x = 1:50))
+    expect_no_match(result@extra$display$markdown, "More rows matched")
+  })
+
+  it("truncates larger results and says so", {
+    result <- query_rows(51)
+    value <- jsonlite::fromJSON(result@value)
+    expect_equal(value$rows, data.frame(x = 1:50))
+    expect_equal(
+      value$note,
+      "Only the first 50 rows are shown, but more matched. Aggregate or filter in SQL instead of relying on these rows."
+    )
+    expect_match(
+      result@extra$display$markdown,
+      "(Showing the first 50 rows. More rows matched.)",
+      fixed = TRUE
+    )
+  })
+})

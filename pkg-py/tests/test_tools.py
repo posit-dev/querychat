@@ -370,3 +370,24 @@ def test_get_schema_includes_table_constraints() -> None:
     result = tool.func(table_name="orders")
     assert "Table constraints:" in result.value
     assert "- amount >= 0 (Non-negative)" in result.value
+
+
+@pytest.mark.parametrize(("n", "truncated"), [(0, False), (50, False), (51, True)])
+def test_query_tool_caps_rows(n, truncated):
+    executor, _ = _make_executor_and_table(pl.DataFrame({"x": range(60)}), "t")
+
+    result = _query_impl(executor)(f"SELECT x FROM t WHERE x < {n} ORDER BY x")
+
+    markdown = result.extra["display"].markdown
+    rows = [{"x": i} for i in range(min(n, 50))]
+    if truncated:
+        assert result.value == {
+            "rows": rows,
+            "note": "Only the first 50 rows are shown, but more matched. "
+            "Aggregate or filter in SQL instead of relying on these rows.",
+        }
+        assert "Showing 5 of more than 50 rows" in markdown
+    else:
+        assert result.value == rows
+        assert "more than" not in markdown
+    assert len(executor.execute_query("SELECT * FROM t")) == 60

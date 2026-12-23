@@ -8,6 +8,10 @@
 
 * Data dictionaries now support more of the [data-dict spec](https://data-dict.tidyverse.org/spec.html): table-level assertion `constraints`, column `label`, `time_zone`, and `examples`, and relationship `aliases`/`conflicts`. Labels from value-to-label maps are shown to the LLM alongside the raw values, so it can interpret codes without writing them into SQL incorrectly. Columns marked `display: restricted` are hidden from the schema card shown to users (the LLM still sees them, marked as restricted). (#331)
 
+* In apps without the `"query"` tool, the LLM can now look up a column's values or range before filtering, instead of guessing how a value is spelled. It sees up to 20 values at a time, so leave out any columns that the LLM shouldn't see.
+
+* When a dashboard filter matches no rows, the LLM is now told so, and can correct the filter instead of presenting an empty dashboard as a success.
+
 * The `"query"` tool now sends the LLM at most 50 rows, and tells it when there were more. Previously, a broad query could send an entire table.
 
 ## Bug fixes

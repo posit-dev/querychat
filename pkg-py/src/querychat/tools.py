@@ -9,10 +9,11 @@ from htmltools import Tag, tags
 from pydantic import Field
 from shinychat.types import ToolResultDisplay
 
-from ._data_dict import describe_table
-from ._datasource import ColumnMeta  # noqa: TC001 (pydantic resolves it at runtime)
+from ._data_dict import describe_table, is_restricted
+from ._datasource import RESTRICTED_NOTE, ColumnMeta
 from ._icons import bs_icon
 from ._tool_names import (
+    TOOL_LOOKUP_VALUES,
     TOOL_QUERY,
     TOOL_RESET_DASHBOARD,
     TOOL_UPDATE_DASHBOARD,
@@ -28,6 +29,7 @@ from ._viz_tools import tool_visualize
 __all__ = [
     "GetSchemaResult",
     "tool_get_schema",
+    "tool_lookup_values",
     "tool_query",
     "tool_reset_dashboard",
     "tool_update_dashboard",
@@ -39,6 +41,8 @@ if TYPE_CHECKING:
     from ._query_executor import QueryExecutor
 
 
+LOOKUP_MAX_VALUES = 20
+LOOKUP_MAX_CHARS = 200
 QUERY_MAX_ROWS = 50
 
 ResetDashboardCallback = Callable[[str], None]
@@ -172,6 +176,130 @@ def _schema_table(columns: list[ColumnMeta]) -> Tag:
     )
 
 
+def _lookup_values_impl(
+    data_dicts: list[DataDict], executor: QueryExecutor, table_names: list[str]
+) -> Callable[..., ContentToolResult]:
+    """Create the implementation function for looking up a column's values."""
+
+    def lookup_values(
+        table_name: str, column: str, search: str | None = None
+    ) -> ContentToolResult:
+        if table_name not in table_names:
+            available = ", ".join(table_names)
+            error = f"Table '{table_name}' not found. Available: {available}"
+            return ContentToolResult(value=error, error=Exception(error))
+
+        try:
+            metas = {meta.name: meta for meta in executor.get_column_metas(table_name)}
+            if column not in metas:
+                available = ", ".join(metas)
+                error = f"Column '{column}' not found. Available: {available}"
+                return ContentToolResult(value=error, error=Exception(error))
+            value = _describe_column_values(executor, table_name, metas[column], search)
+        except Exception as e:
+            error = truncate_error(str(e))
+            return ContentToolResult(value=error, error=Exception(error))
+
+        shown = value
+        if is_restricted(data_dicts, table_name, column):
+            shown = "Values hidden because this column is restricted."
+            value = f"{RESTRICTED_NOTE}\n{value}"
+
+        return ContentToolResult(
+            value=value,
+            extra={
+                "display": ToolResultDisplay(
+                    label=column,
+                    html=tags.p(shown, class_="mb-0"),
+                    show_request=False,
+                    open=False,
+                )
+            },
+        )
+
+    return lookup_values
+
+
+def _describe_column_values(
+    executor: QueryExecutor,
+    table_name: str,
+    column: ColumnMeta,
+    search: str | None,
+) -> str:
+    name = column.name
+
+    if column.kind == "text":
+        # One extra value reveals whether there are more than we show
+        values = executor.lookup_values(
+            table_name, name, search=search, limit=LOOKUP_MAX_VALUES + 1
+        )
+        if not values:
+            if search and search.strip():
+                return (
+                    f"No values contain '{search}'. Try a shorter or different "
+                    "search term."
+                )
+            return f"Column '{name}' has no values."
+        text = ", ".join(
+            f"'{shorten_value(value)}'" for value in values[:LOOKUP_MAX_VALUES]
+        )
+        if len(values) > LOOKUP_MAX_VALUES:
+            text += (
+                f"\n(Only the first {LOOKUP_MAX_VALUES} values are shown. "
+                "Use `search` to find others.)"
+            )
+        return text
+
+    if column.kind in ("numeric", "date"):
+        low, high = executor.lookup_range(table_name, name)
+        if low is None:
+            return f"Column '{name}' has no values."
+        return f"Range: {low} to {high}"
+
+    return f"Column '{name}' is {column.sql_type}, so there are no values to look up."
+
+
+def shorten_value(value: str) -> str:
+    """Cut long text, such as reviews, that would flood the LLM's context."""
+    if len(value) <= LOOKUP_MAX_CHARS:
+        return value
+    return f"{value[:LOOKUP_MAX_CHARS]}… (cut short)"
+
+
+def tool_lookup_values(
+    data_dicts: list[DataDict], executor: QueryExecutor, table_names: list[str]
+) -> Tool:
+    """
+    Create a tool that looks up the values in one column.
+
+    Meant for chats without the query tool, where the model has no other way to
+    find exact values that the schema doesn't list.
+
+    Parameters
+    ----------
+    data_dicts
+        Data dictionaries, used to keep restricted columns' values out of what
+        the user sees.
+    executor
+        The query executor to look up values with.
+    table_names
+        List of valid table names.
+
+    Returns
+    -------
+    Tool
+        A tool that can be registered with chatlas.
+
+    """
+    impl = _lookup_values_impl(data_dicts, executor, table_names)
+    impl.__doc__ = read_prompt_template("tool-lookup-values.md")
+    return Tool.from_func(
+        impl,
+        name=TOOL_LOOKUP_VALUES,
+        annotations={"title": "Look up values"},
+    )
+
+
 @runtime_checkable
 class ReactiveString(Protocol):
     """Protocol for a reactive string value."""
@@ -233,13 +361,14 @@ def _update_dashboard_impl(
     executor: QueryExecutor,
     table_names: list[str],
     update_fn: Callable[[UpdateDashboardData], None],
+    *,
+    has_tool_query: bool,
 ) -> Callable[[str, str, str], ContentToolResult]:
     """Create the implementation function for updating the dashboard."""
 
     def update_dashboard(table: str, query: str, title: str) -> ContentToolResult:
         error = None
         markdown = f"```sql\n{query}\n```"
-        value = "Dashboard updated. Use `query` tool to review results, if needed."
 
         # Validate table exists
         if table not in table_names:
@@ -250,7 +379,9 @@ def _update_dashboard_impl(
 
         try:
             # Test the query but don't execute it yet
-            executor.test_query(query, table_name=table, require_all_columns=True)
+            has_rows = executor.test_query(
+                query, table_name=table, require_all_columns=True
+            )
 
             # Add Apply Filter button
             button_html = f"""<button
@@ -271,7 +402,9 @@ def _update_dashboard_impl(
 
         # Return ContentToolResult with display metadata
         return ContentToolResult(
-            value=value,
+            value=_dashboard_updated_message(
+                has_rows=has_rows, has_tool_query=has_tool_query
+            ),
             extra={
                 "display": ToolResultDisplay(
                     markdown=markdown + f"\n\n{button_html}",
@@ -286,12 +419,28 @@ def _update_dashboard_impl(
     return update_dashboard
 
 
+def _dashboard_updated_message(*, has_rows: bool, has_tool_query: bool) -> str:
+    if not has_rows:
+        lookup_tool = TOOL_QUERY if has_tool_query else TOOL_LOOKUP_VALUES
+        return (
+            "Dashboard updated, but no rows matched. Check any text values with "
+            f"`{lookup_tool}`. If the filter is correct, tell the user there are "
+            "no matches."
+        )
+    if has_tool_query:
+        return (
+            f"Dashboard updated. Use `{TOOL_QUERY}` tool to review results, if needed."
+        )
+    return "Dashboard updated."
+
+
 def tool_update_dashboard(
     executor: QueryExecutor,
     table_names: list[str],
     update_fn: Callable[[UpdateDashboardData], None],
     *,
     multi_table: bool = False,
+    has_tool_query: bool = True,
 ) -> Tool:
     """
     Create a tool that modifies the data presented in the dashboard.
@@ -306,6 +455,9 @@ def tool_update_dashboard(
         Callback function to call with UpdateDashboardData when update succeeds.
     multi_table
         Whether multiple tables are registered.
+    has_tool_query
+        Whether the chat also has the query tool. Decides which tool the model
+        is told to check its results with.
 
     Returns
     -------
@@ -313,12 +465,15 @@ def tool_update_dashboard(
         A tool that can be registered with chatlas.
 
     """
-    impl = _update_dashboard_impl(executor, table_names, update_fn)
+    impl = _update_dashboard_impl(
+        executor, table_names, update_fn, has_tool_query=has_tool_query
+    )
 
     description = read_prompt_template(
         "tool-update-dashboard.md",
         db_type=executor.get_db_type(),
         multi_table=multi_table,
+        has_tool_query=has_tool_query,
     )
     impl.__doc__ = description
 

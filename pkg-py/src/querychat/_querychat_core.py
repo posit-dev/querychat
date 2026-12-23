@@ -102,6 +102,10 @@ def format_tool_result(result: ContentToolResult) -> str:
         markdown = getattr(display_info, "markdown", None)
         if markdown is not None:
             return markdown
+        # Without this, the user would see the value meant for the LLM
+        html = getattr(display_info, "html", None)
+        if html is not None:
+            return str(html)
     if result.value is not None:
         return str(result.value)
     return ""

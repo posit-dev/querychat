@@ -25,6 +25,12 @@ QueryExecutor <- R6::R6Class(
         class = "not_implemented_error"
       )
     },
+    lookup_column = function(table_name, column, search = NULL, limit) {
+      cli::cli_abort(
+        "{.fn lookup_column} must be implemented by subclass",
+        class = "not_implemented_error"
+      )
+    },
     get_db_type = function() {
       cli::cli_abort(
         "{.fn get_db_type} must be implemented by subclass",
@@ -135,6 +141,16 @@ DuckDBExecutor <- R6::R6Class(
       fetch_rows_impl(private$conn, query, n)
     },
 
+    lookup_column = function(table_name, column, search = NULL, limit) {
+      lookup_column_impl(
+        private$conn,
+        table_name,
+        column,
+        search = search,
+        limit = limit
+      )
+    },
+
     get_db_type = function() "DuckDB",
 
     get_schema = function(
@@ -206,6 +222,14 @@ DataSourceExecutor <- R6::R6Class(
 
     fetch_rows = function(query, n) {
       private$primary$fetch_rows(query, n)
+    },
+
+    lookup_column = function(table_name, column, search = NULL, limit) {
+      private$data_sources[[table_name]]$lookup_column(
+        column,
+        search = search,
+        limit = limit
+      )
     },
 
     get_db_type = function() {

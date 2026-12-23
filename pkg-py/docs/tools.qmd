@@ -9,7 +9,7 @@ One important thing to understand generally about querychat's tools is they are 
 querychat provides the LLM access to four tool groups:
 
 1. **Schema retrieval** - Fetch table structure before writing SQL.
-2. **Data updating** - Filter and sort data (without sending results to the LLM).
+2. **Data updating** - Filter and sort data (without sending the filtered data to the LLM).
 3. **Data analysis** - Calculate summaries and return results for interpretation by the LLM.
 4. **Data visualization** - Create charts inline in the chat.
 
@@ -20,6 +20,15 @@ Before writing any SQL query, the LLM calls the `querychat_get_schema` tool to r
 If you've provided a [data dictionary](context.qmd#data-dictionary), the schema response includes what it says about the table and its columns, along with the relationships that involve it. querychat fills in what the dictionary leaves out.
 
 This tool is always registered and cannot be disabled.
+
+## Value lookup {#value-lookup}
+
+To filter correctly, the LLM often needs to know exactly how a value is stored (e.g., `"CA"` or `"California"`). When the schema doesn't list a column's values, the LLM looks them up first:
+
+- If the [data analysis](#data-analysis) tool is enabled (the default), the LLM looks values up with a SQL query.
+- Otherwise, querychat registers a `querychat_lookup_values` tool. It shows the LLM up to 20 distinct values from a text column (optionally matching a search term), or the minimum and maximum of a numeric or date column.
+
+Either way, the LLM sees real values from your data.
 
 ## Data updating
 
@@ -107,6 +116,7 @@ If you'd like to better understand how the tools work and how the LLM is prompte
 **Prompts:**
 
 - [`prompts/tool-get-schema.md`](https://github.com/posit-dev/querychat/blob/main/pkg-py/src/querychat/prompts/tool-get-schema.md)
+- [`prompts/tool-lookup-values.md`](https://github.com/posit-dev/querychat/blob/main/pkg-py/src/querychat/prompts/tool-lookup-values.md)
 - [`prompts/tool-update-dashboard.md`](https://github.com/posit-dev/querychat/blob/main/pkg-py/src/querychat/prompts/tool-update-dashboard.md)
 - [`prompts/tool-reset-dashboard.md`](https://github.com/posit-dev/querychat/blob/main/pkg-py/src/querychat/prompts/tool-reset-dashboard.md)
 - [`prompts/tool-query.md`](https://github.com/posit-dev/querychat/blob/main/pkg-py/src/querychat/prompts/tool-query.md)

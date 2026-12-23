@@ -101,6 +101,35 @@ DataSource <- R6::R6Class(
     },
 
     #' @description
+    #' Look up the distinct values of a text column, or the range of a numeric
+    #' or date column. The default uses `$execute_query()`.
+    #'
+    #' @param column Name of the column
+    #' @param search For text columns, only return values containing every word
+    #'   in this string, ignoring case
+    #' @param limit Maximum number of values to return
+    #' @return A list with elements `kind` (`"text"`, `"range"`, or `"other"`),
+    #'   `sql_type`, `values`, and `range`
+    lookup_column = function(column, search = NULL, limit) {
+      ansi <- DBI::ANSI()
+      table <- DBI::dbQuoteIdentifier(ansi, self$table_name)
+      sample_data <- self$fetch_rows(
+        paste("SELECT * FROM", table, "LIMIT 1"),
+        1
+      )
+      lookup_column(
+        vapply(sample_data, function(col) class(col)[1], character(1)),
+        column,
+        search = search,
+        limit = limit,
+        table = table,
+        quote_conn = ansi,
+        supports_limit = TRUE,
+        fetch = self$fetch_rows
+      )
+    },
+
+    #' @description
     #' Get the unfiltered data as a data frame
     #'
     #' @return A data frame containing all data from the table

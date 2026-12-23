@@ -15,7 +15,12 @@ from ._datasource import (
     duckdb_column_meta,
     duckdb_column_stats,
     duckdb_lock_down,
+    first_row_sql,
+    lookup_range_sql,
+    lookup_values_sql,
     quote_identifier,
+    range_from_result,
+    values_from_result,
 )
 from ._utils import as_narwhals, check_query
 
@@ -50,7 +55,9 @@ class QueryExecutor(ABC):
     @abstractmethod
     def test_query(
         self, query: str, *, table_name: str, require_all_columns: bool = False
-    ) -> None: ...
+    ) -> bool:
+        """Validate a query by fetching one row, and return whether there was one."""
+        ...
 
     def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
         """Run a query and return at most its first ``limit`` rows."""
@@ -69,6 +76,19 @@ class QueryExecutor(ABC):
     def populate_column_stats(
         self, table_name: str, columns: list[ColumnMeta], categorical_threshold: int
     ) -> None: ...
+
+    def lookup_values(
+        self, table_name: str, column: str, *, search: str | None = None, limit: int
+    ) -> list[str]:
+        """See ``DataSource.lookup_values()``."""
+        sql = lookup_values_sql(table_name, column, search, limit)
+        return values_from_result(self.execute_query(sql))
+
+    def lookup_range(self, table_name: str, column: str) -> tuple[Any, Any]:
+        """See ``DataSource.lookup_range()``."""
+        return range_from_result(
+            self.execute_query(lookup_range_sql(table_name, column))
+        )
 
     def get_column_details(
         self, table_name: str, categorical_threshold: int
@@ -141,17 +161,19 @@ class DuckDBExecutor(QueryExecutor):
 
     def test_query(
         self, query: str, *, table_name: str, require_all_columns: bool = False
-    ) -> None:
+    ) -> bool:
         check_query(query)
-        result = self._conn.execute(f"{query} LIMIT 1")
+        result = self._conn.execute(first_row_sql(query))
         result_columns = {desc[0] for desc in result.description}
         # duckdb 2 blocks the connection until every row is fetched
-        result.fetchall()
+        rows = result.fetchall()
 
         if require_all_columns:
             self._validate_missing_columns(
                 result_columns, self._table_columns[table_name]
             )
+
+        return len(rows) > 0
 
     def get_db_type(self) -> str:
         return "DuckDB"
@@ -192,10 +214,9 @@ class PolarsSQLExecutor(QueryExecutor):
 
     def test_query(
         self, query: str, *, table_name: str, require_all_columns: bool = False
-    ) -> None:
+    ) -> bool:
         check_query(query)
-        test_lf = self._ctx.execute(f"SELECT * FROM ({query}) AS subquery LIMIT 1")
-        test_lf.collect()
+        collected = self._ctx.execute(first_row_sql(query)).collect()
 
         if require_all_columns:
             full_lf = self._ctx.execute(query)
@@ -204,8 +225,20 @@ class PolarsSQLExecutor(QueryExecutor):
                 result_columns, self._table_columns[table_name]
             )
 
+        return collected.height > 0
+
     def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
         return as_narwhals(self.execute_query(query).head(limit))
+
+    def lookup_values(
+        self, table_name: str, column: str, *, search: str | None = None, limit: int
+    ) -> list[str]:
+        return self._sources[table_name].lookup_values(
+            column, search=search, limit=limit
+        )
+
+    def lookup_range(self, table_name: str, column: str) -> tuple[Any, Any]:
+        return self._sources[table_name].lookup_range(column)
 
     def get_db_type(self) -> str:
         return "Polars"
@@ -240,13 +273,23 @@ class DataSourceExecutor(QueryExecutor):
 
     def test_query(
         self, query: str, *, table_name: str, require_all_columns: bool = False
-    ) -> None:
-        self._data_sources[table_name].test_query(
+    ) -> bool:
+        return self._data_sources[table_name].query_has_rows(
             query, require_all_columns=require_all_columns
         )
 
     def fetch_rows(self, query: str, limit: int) -> nw.DataFrame:
         return self._primary.fetch_rows(query, limit)
+
+    def lookup_values(
+        self, table_name: str, column: str, *, search: str | None = None, limit: int
+    ) -> list[str]:
+        return self._data_sources[table_name].lookup_values(
+            column, search=search, limit=limit
+        )
+
+    def lookup_range(self, table_name: str, column: str) -> tuple[Any, Any]:
+        return self._data_sources[table_name].lookup_range(column)
 
     def get_db_type(self) -> str:
         return self._primary.get_db_type()

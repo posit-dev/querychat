@@ -48,6 +48,7 @@ mod_server <- function(
   table_set,
   greeting,
   client,
+  describe_data,
   tools,
   history,
   greeter = NULL,
@@ -158,7 +159,7 @@ mod_server <- function(
       session = session,
       chat = pre_built_client,
       data_sources = data_sources,
-      executor = executor,
+      describe_data = describe_data,
       chat_module = chat_module
     )
 

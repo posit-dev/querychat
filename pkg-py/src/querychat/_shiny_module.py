@@ -244,6 +244,7 @@ def mod_server(
     table_set: TableSet[IntoFrameT] | None,
     greeting: str | None,
     client: Callable[..., chatlas.Chat],
+    describe_data: Callable[[], str],
     history: bool | HistoryOptions,
     tools: set[str] | None = None,
     greeter: QueryChatGreeter,
@@ -375,7 +376,7 @@ def mod_server(
         session,
         chat,
         data_sources=data_sources,
-        executor=executor,
+        describe_data=describe_data,
         shinychat_chat=shinychat_chat,
         chat_history_enabled=history is not False,
     )

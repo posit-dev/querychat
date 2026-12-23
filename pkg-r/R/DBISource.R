@@ -265,12 +265,11 @@ build_column_details_impl <- function(
 ) {
   check_function(prep_query)
 
-  documented <- list()
-  for (spec in table_spec[["columns"]] %||% list()) {
-    documented[[spec[["name"]]]] <- spec
-  }
-
   columns <- columns %||% DBI::dbListFields(conn, table_name)
+  documented <- lapply(
+    rlang::set_names(columns),
+    function(col) find_column_spec(table_spec, col)
+  )
 
   select_parts <- character(0)
   numeric_columns <- character(0)
@@ -288,21 +287,18 @@ build_column_details_impl <- function(
   for (col in columns) {
     spec <- documented[[col]]
     col_class <- class(sample_data[[col]])[1]
-    # Live stats would expose real values of restricted columns to the LLM
-    is_restricted <- identical(spec[["display"]], "restricted")
+    # Skip stats that the spec replaces (a wasted scan on remote tables), or
+    # that would expose real values of restricted columns to the LLM
+    needs_stats <- is.null(spec[["range"]]) &&
+      is.null(spec[["values"]]) &&
+      !identical(spec[["display"]], "restricted")
 
     if (
       col_class %in%
         c("integer", "numeric", "double", "Date", "POSIXct", "POSIXt")
     ) {
       numeric_columns <- c(numeric_columns, col)
-      # Spec `range` and `values` both replace live min/max stats, so skip
-      # the aggregates (a wasted scan on remote tables) when either is set.
-      if (
-        !is_restricted &&
-          is.null(spec[["range"]]) &&
-          is.null(spec[["values"]])
-      ) {
+      if (needs_stats) {
         select_parts <- c(
           select_parts,
           paste0(
@@ -321,7 +317,7 @@ build_column_details_impl <- function(
       }
     } else if (col_class %in% c("character", "factor")) {
       text_columns <- c(text_columns, col)
-      if (!is_restricted && is.null(spec[["values"]])) {
+      if (needs_stats) {
         select_parts <- c(
           select_parts,
           paste0(
@@ -346,7 +342,7 @@ build_column_details_impl <- function(
           DBI::dbQuoteIdentifier(conn, table_name)
         )
         result <- DBI::dbGetQuery(conn, prep_query(stats_query))
-        if (nrow(result) > 0) column_stats <- as.list(result[1, ])
+        if (nrow(result) > 0) column_stats <- as.list(result[1, , drop = FALSE])
       },
       error = function(e) {}
     )
@@ -407,37 +403,35 @@ build_column_details_impl <- function(
       list()
     }
 
-    if (col %in% numeric_columns) {
-      if (!is.null(spec[["range"]])) {
-        # Spec form: two-element list [min, max]. Either end may be open:
-        # null, or the spec's -.inf/.inf sentinels (which parse as -Inf/Inf).
-        # (`[` indexing pads short lists with NULL instead of erroring.)
-        rng <- unname(spec[["range"]])
-        lo <- rng[1][[1]]
-        hi <- rng[2][[1]]
-        if (is.numeric(lo) && is.infinite(lo)) {
-          lo <- NULL
-        }
-        if (is.numeric(hi) && is.infinite(hi)) {
-          hi <- NULL
-        }
-        min_val <- as.character(lo %||% "?")
-        max_val <- as.character(hi %||% "?")
-        # Spec `values` replace live stats for this column (handled below),
-        # so only query stats when neither `range` nor `values` is given.
-      } else if (is.null(spec[["values"]])) {
-        min_key <- paste0(col, "__min")
-        max_key <- paste0(col, "__max")
-        if (
-          min_key %in%
-            names(column_stats) &&
-            max_key %in% names(column_stats) &&
-            !is.na(column_stats[[min_key]]) &&
-            !is.na(column_stats[[max_key]])
-        ) {
-          min_val <- as.character(column_stats[[min_key]])
-          max_val <- as.character(column_stats[[max_key]])
-        }
+    if (!is.null(spec[["range"]])) {
+      # Spec form: two-element list [min, max]. Either end may be open:
+      # null, or the spec's -.inf/.inf sentinels (which parse as -Inf/Inf).
+      # (`[` indexing pads short lists with NULL instead of erroring.)
+      rng <- unname(spec[["range"]])
+      lo <- rng[1][[1]]
+      hi <- rng[2][[1]]
+      if (is.numeric(lo) && is.infinite(lo)) {
+        lo <- NULL
+      }
+      if (is.numeric(hi) && is.infinite(hi)) {
+        hi <- NULL
+      }
+      min_val <- as.character(lo %||% "?")
+      max_val <- as.character(hi %||% "?")
+    } else if (col %in% numeric_columns && is.null(spec[["values"]])) {
+      # Spec `values` replace live stats for this column (handled below),
+      # so only use stats when neither `range` nor `values` is given.
+      min_key <- paste0(col, "__min")
+      max_key <- paste0(col, "__max")
+      if (
+        min_key %in%
+          names(column_stats) &&
+          max_key %in% names(column_stats) &&
+          !is.na(column_stats[[min_key]]) &&
+          !is.na(column_stats[[max_key]])
+      ) {
+        min_val <- as.character(column_stats[[min_key]])
+        max_val <- as.character(column_stats[[max_key]])
       }
     }
     # Spec `values` replace categorical inference for any column kind (a
@@ -461,6 +455,7 @@ build_column_details_impl <- function(
       sql_type = sql_type,
       units = spec[["units"]] %||% NA_character_,
       description = spec[["description"]] %||% NA_character_,
+      details = spec[["details"]] %||% NA_character_,
       label = spec[["label"]] %||% NA_character_,
       time_zone = spec[["time_zone"]] %||% NA_character_,
       display = spec[["display"]] %||% NA_character_,
@@ -482,13 +477,22 @@ build_column_details_impl <- function(
 }
 
 # Format a list of column details (from build_column_details_impl) into LLM
-# schema text. When `table_spec` is given, table-level constraints are appended.
+# schema text, along with what `table_spec` says about the table as a whole.
 format_schema_from_details <- function(
   table_name_display,
   details,
   table_spec = NULL
 ) {
-  schema_lines <- c(paste("Table:", table_name_display), "Columns:")
+  schema_lines <- c(
+    paste("Table:", table_name_display),
+    if (!is.null(table_spec[["description"]])) {
+      paste("Description:", table_spec[["description"]])
+    },
+    if (!is.null(table_spec[["details"]])) {
+      paste("Details:", table_spec[["details"]])
+    },
+    "Columns:"
+  )
   for (col in details) {
     line <- paste0("- ", col$name, " (", col$sql_type, ")")
     if (!is.na(col$units)) {
@@ -514,6 +518,10 @@ format_schema_from_details <- function(
         sep = "\n"
       )
     }
+    if (!is.na(col$details)) {
+      col_details <- gsub("\\s+", " ", trimws(col$details))
+      line <- paste(line, paste0("  Details: ", col_details), sep = "\n")
+    }
     if (length(col$constraints) > 0) {
       line <- paste(
         line,
@@ -527,7 +535,8 @@ format_schema_from_details <- function(
         paste0("  Range: ", col$min_val, " to ", col$max_val),
         sep = "\n"
       )
-    } else if (length(col$categories) > 0) {
+    }
+    if (length(col$categories) > 0) {
       values_str <- paste0("'", col$categories, "'", collapse = ", ")
       line <- paste(
         line,
@@ -560,16 +569,60 @@ format_schema_from_details <- function(
     }
     schema_lines <- c(schema_lines, line)
   }
-  text <- paste(schema_lines, collapse = "\n")
-  if (length(table_spec[["constraints"]]) > 0) {
-    rendered <- format_constraint_entries(table_spec[["constraints"]])
-    text <- paste0(
-      text,
-      "\n\nTable constraints:\n",
-      paste0("- ", rendered, collapse = "\n")
+
+  documented <- vapply(table_spec[["columns"]], `[[`, character(1), "name")
+  present <- vapply(details, `[[`, character(1), "name")
+  missing <- documented[!tolower(documented) %in% tolower(present)]
+  sections <- c(
+    paste(schema_lines, collapse = "\n"),
+    if (length(missing) > 0) {
+      paste0(
+        "Documented in the data dictionary but not present in the table: ",
+        paste(missing, collapse = ", "),
+        "."
+      )
+    },
+    bullet_section(
+      "Table constraints:",
+      format_constraint_entries(table_spec[["constraints"]])
+    ),
+    bullet_section(
+      "Relationships:",
+      vapply(table_spec[["relationships"]], format_relationship, character(1))
     )
+  )
+  paste(sections, collapse = "\n\n")
+}
+
+bullet_section <- function(title, items) {
+  if (length(items) > 0) {
+    paste(c(title, paste("-", items)), collapse = "\n")
   }
-  text
+}
+
+format_relationship <- function(relationship) {
+  aliases <- relationship[["aliases"]]
+  conflicts <- relationship[["conflicts"]]
+  head <- relationship[["join"]]
+  if (!is.null(relationship[["cardinality"]])) {
+    head <- paste0(head, " (", relationship[["cardinality"]], ")")
+  }
+  notes <- c(
+    relationship[["description"]],
+    if (length(aliases) > 0) {
+      pairs <- paste0(names(aliases), "=", unlist(aliases), collapse = ", ")
+      paste0("Aliases: ", pairs, ".")
+    },
+    if (length(conflicts) > 0) {
+      columns <- paste(unlist(conflicts), collapse = ", ")
+      paste0("Same name, different meaning: ", columns, ".")
+    }
+  )
+  if (length(notes) > 0) {
+    paste0(head, ": ", paste(notes, collapse = " "))
+  } else {
+    head
+  }
 }
 
 get_schema_impl <- function(

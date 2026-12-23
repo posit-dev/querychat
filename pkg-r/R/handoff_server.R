@@ -55,14 +55,14 @@ handoff_server <- function(
   session,
   chat,
   data_sources,
-  executor,
+  describe_data,
   chat_module
 ) {
   view <- HandoffView$new(session, chat_module)
   orchestrator <- HandoffOrchestrator$new(
     chat = chat,
     data_sources = data_sources,
-    executor = executor,
+    describe_data = describe_data,
     view = view
   )
   active_handoff_id <- shiny::reactiveVal(

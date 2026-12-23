@@ -4,7 +4,7 @@ HandoffOrchestrator <- R6::R6Class(
     initialize = function(
       chat,
       data_sources,
-      executor,
+      describe_data,
       view,
       store = HandoffStore$new(),
       bundle_store = HandoffBundleStore$new(),
@@ -16,7 +16,7 @@ HandoffOrchestrator <- R6::R6Class(
         HandoffChat$new(chat)
       }
       private$data_sources <- data_sources
-      private$executor <- executor
+      private$describe_data <- describe_data
       private$view <- view
       private$store <- store
       private$bundle_store <- bundle_store
@@ -130,7 +130,7 @@ HandoffOrchestrator <- R6::R6Class(
           function(item) item@id %in% request@selected_ids,
           private$gallery_items
         )
-        schema <- private$data_source_schemas()
+        schema <- private$describe_data()
         data_catalog <- prepare_handoff_data(
           private$data_sources,
           language
@@ -314,7 +314,7 @@ HandoffOrchestrator <- R6::R6Class(
             materialized <- coro::await(private$materialize_generated(
               generated,
               data_catalog = data_catalog,
-              schema_provider = function() private$data_source_schemas(),
+              schema_provider = private$describe_data,
               result_type = result_type
             ))
             generated <- materialized$generated
@@ -442,27 +442,13 @@ HandoffOrchestrator <- R6::R6Class(
   private = list(
     chat = NULL,
     data_sources = NULL,
-    executor = NULL,
+    describe_data = NULL,
     view = NULL,
     store = NULL,
     bundle_store = NULL,
     max_bundle_bytes = NULL,
     registry = NULL,
     gallery_items = list(),
-
-    data_source_schemas = function() {
-      schemas <- vapply(
-        names(private$data_sources),
-        function(table_name) {
-          private$executor$get_schema(
-            table_name,
-            categorical_threshold = 20
-          )
-        },
-        character(1)
-      )
-      paste(schemas, collapse = "\n\n")
-    },
 
     stream_validated = function(
       prompt,

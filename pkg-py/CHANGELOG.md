@@ -21,6 +21,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug fixes
 
+* Data dictionary `details` now reach the LLM, for the dictionary as a whole and for tables and columns. Previously they were silently ignored.
+
+* The LLM is now told when a data dictionary documents a column that isn't in the table, so it doesn't write queries against it.
+
+* Data dictionary columns now match the database's even if they're written in a different case (e.g. `order_id` in the dictionary and `ORDER_ID` in Snowflake). Previously they were ignored, including `display: restricted`.
+
+* A data dictionary `range` on a column stored as text, such as dates in SQLite, now reaches the LLM.
+
+* `/handoff` now makes use of your `data_dict`. Previously, generated dashboards and reports didn't take its descriptions, values, or relationships into account.
+
+* When you document a column without giving its `values` or `range`, the LLM still sees the ones found in the data. Previously, adding just a `description` hid them.
+
 * Unquoted `Yes`/`No`/`On`/`Off` in a data dictionary (e.g. `values: [Yes, No]`) are now read as text. Previously they were read as booleans, so the LLM was told the column contained `'True'` and `'False'`.
 
 * querychat now works with duckdb 2.0. Previously, querying polars or pyarrow data failed with `AttributeError: 'DuckDBPyConnection' object has no attribute 'pl'` (or `'fetch_arrow_table'`). ibis tables backed by duckdb still need `duckdb<2` until [ibis adds support](https://github.com/ibis-project/ibis/issues/12196).

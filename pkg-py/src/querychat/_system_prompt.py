@@ -106,7 +106,7 @@ class QueryChatSystemPrompt:
                 lines.append(f"- {name}")
         return "\n".join(lines)
 
-    def _generate_data_dicts_yaml(self) -> str:
+    def generate_data_dicts_yaml(self) -> str:
         def escape_attr(val: str) -> str:
             return val.replace('"', "&quot;")
 
@@ -197,7 +197,7 @@ class QueryChatSystemPrompt:
             if has_dicts
             else (self._generate_tables_overview() if first_source is not None else "")
         )
-        data_dicts = self._generate_data_dicts_yaml() if has_dicts else ""
+        data_dicts = self.generate_data_dicts_yaml() if has_dicts else ""
 
         context = {
             "db_type": db_type,

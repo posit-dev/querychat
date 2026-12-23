@@ -38,6 +38,7 @@ test_that("mod_server() return includes table() and table_names() for single-tab
       table_set = local_table_set(list(test_table = ds)),
       greeting = "Hello",
       client = client_factory,
+      describe_data = function() "",
       tools = "query",
       history = TRUE
     ),
@@ -96,6 +97,7 @@ test_that("mod_server() return includes table() and table_names() for multi-tabl
       table_set = local_table_set(data_sources),
       greeting = "Hello",
       client = client_factory,
+      describe_data = function() "",
       tools = "query",
       history = TRUE
     ),
@@ -147,6 +149,7 @@ test_that("mod_server() passes visualize callback and tools to client factory", 
       table_set = local_table_set(list(test_table = ds)),
       greeting = "Hello",
       client = client_factory,
+      describe_data = function() "",
       tools = c("query", "visualize"),
       history = TRUE
     ),
@@ -182,6 +185,7 @@ test_that("mod_server() exposes current_table() starting as NULL", {
       table_set = local_table_set(list(test_table = ds)),
       greeting = "Hello",
       client = client_factory,
+      describe_data = function() "",
       tools = "query",
       history = TRUE
     ),
@@ -218,6 +222,7 @@ test_that("mod_server() current_table() updates on update_dashboard and reset_qu
       table_set = local_table_set(data_sources),
       greeting = "Hello",
       client = client_factory,
+      describe_data = function() "",
       tools = "query",
       history = TRUE
     ),
@@ -348,7 +353,7 @@ describe("mod_server() handoff startup", {
     skip_if_no_dataframe_engine()
     ds <- local_data_frame_source(new_test_df(), engine = "sqlite")
     table_set <- local_table_set(list(test_table = ds))
-    executor <- table_set$executor()
+    describe_data <- function() "SCHEMA"
     events <- character()
     captured_client_args <- NULL
     captured_handoff_args <- NULL
@@ -384,6 +389,7 @@ describe("mod_server() handoff startup", {
         table_set = table_set,
         greeting = "Hello",
         client = client_factory,
+        describe_data = describe_data,
         tools = "query",
         history = TRUE
       ),
@@ -405,7 +411,7 @@ describe("mod_server() handoff startup", {
           captured_handoff_args$data_sources,
           list(test_table = ds)
         )
-        expect_identical(captured_handoff_args$executor, executor)
+        expect_identical(captured_handoff_args$describe_data, describe_data)
       }
     )
   })
@@ -458,6 +464,7 @@ test_that("restored viz widgets survive a second bookmark cycle", {
       table_set = local_table_set(list(test_table = ds)),
       greeting = "Hello",
       client = client_factory,
+      describe_data = function() "",
       tools = c("query", "visualize"),
       history = TRUE
     ),
@@ -524,6 +531,7 @@ test_that("onBookmark callback mutates environment-backed state$values", {
       table_set = local_table_set(list(test_table = ds)),
       greeting = "Hello",
       client = client_factory,
+      describe_data = function() "",
       tools = "query",
       history = TRUE
     ),
@@ -564,6 +572,7 @@ test_that("mod_server() calls chat_server('chat', ...) with the pre-built client
       table_set = local_table_set(list(test_table = ds)),
       greeting = "Hello",
       client = client_factory,
+      describe_data = function() "",
       tools = "query",
       history = TRUE
     ),
@@ -600,6 +609,7 @@ test_that("mod_server() calls chat_restore() with the auto-bookmark trigger disa
       table_set = local_table_set(list(test_table = ds)),
       greeting = "Hello",
       client = client_factory,
+      describe_data = function() "",
       tools = "query",
       history = TRUE
     ),
@@ -641,6 +651,7 @@ test_that("mod_server() skips chat_restore() when history is bookmark mode", {
       table_set = local_table_set(list(test_table = ds)),
       greeting = "Hello",
       client = client_factory,
+      describe_data = function() "",
       tools = "query",
       history = shinychat::history_options(restore_mode = "bookmark")
     ),
@@ -695,6 +706,7 @@ test_that("mod_server() builds the auto-generated greeting from the greeter, not
       table_set = local_table_set(list(test_table = ds)),
       greeting = NULL,
       client = client_factory,
+      describe_data = function() "",
       tools = "query",
       greeter = fake_greeter,
       greeting_base = "base-client",
@@ -737,6 +749,7 @@ test_that("mod_server() chat_update input updates table state", {
       table_set = local_table_set(list(test_table = ds)),
       greeting = "Hello",
       client = client_factory,
+      describe_data = function() "",
       tools = "query",
       history = TRUE
     ),
@@ -807,6 +820,7 @@ test_that("mod_server() registers table/viz state with both bookmark and history
       table_set = local_table_set(list(test_table = ds)),
       greeting = "Hello",
       client = client_factory,
+      describe_data = function() "",
       tools = "query",
       history = FALSE # even with history disabled, registration must still happen
     ),
@@ -849,6 +863,7 @@ test_that("history on_save callback returns merged values (R history contract)",
       table_set = local_table_set(list(test_table = ds)),
       greeting = "Hello",
       client = client_factory,
+      describe_data = function() "",
       tools = "query",
       history = TRUE
     ),
@@ -907,6 +922,7 @@ test_that("history on_save callback works with no active reactive context", {
       table_set = local_table_set(list(test_table = ds)),
       greeting = "Hello",
       client = client_factory,
+      describe_data = function() "",
       tools = "query",
       history = TRUE
     ),

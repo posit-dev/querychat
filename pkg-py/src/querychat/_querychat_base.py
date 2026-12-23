@@ -15,6 +15,7 @@ import narwhals.stable.v1 as nw
 import sqlalchemy
 from narwhals.stable.v1.typing import IntoFrameT
 
+from ._data_dict import describe_table
 from ._datasource import (
     DataFrameSource,
     DataSource,
@@ -316,6 +317,21 @@ class QueryChatBase(Generic[IntoFrameT]):
             )
 
         return chat
+
+    def _describe_data(self, table_set: TableSet[IntoFrameT]) -> str:
+        """Describe all the data, for ``/handoff``, which has its own system prompt."""
+        sections = [
+            describe_table(
+                table_name,
+                self._data_dicts,
+                table_set.executor,
+                self._categorical_threshold,
+            ).text
+            for table_name in table_set.data_sources
+        ]
+        if self._data_dicts:
+            sections.insert(0, table_set.system_prompt.generate_data_dicts_yaml())
+        return "\n\n".join(sections)
 
     def client(
         self,

@@ -3,12 +3,15 @@ from __future__ import annotations
 import math
 import re
 import warnings
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import yaml
 from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from ._datasource import format_schema
 
 if TYPE_CHECKING:
     from ._datasource import ColumnMeta
@@ -153,8 +156,8 @@ class TableSpec(BaseModel):
         Longer narrative shown only in the on-demand ``get_schema`` tool
         response.
     columns
-        Per-column specifications. Columns not listed here are documented
-        using live statistics inferred from the data.
+        Per-column specifications. Anything not provided here is filled in
+        from the data source where possible.
     label
         Display title for the table.
     constraints
@@ -197,6 +200,25 @@ class RelationshipSpec(BaseModel):
     join: str
     aliases: dict[str, str] | None = None
     conflicts: list[str] | None = None
+
+    def involves(self, table_name: str) -> bool:
+        """Whether the relationship mentions a table."""
+        text = " ".join(
+            [self.join, self.description or "", *(self.aliases or {}).values()]
+        )
+        return re.search(rf"(?<!\w){re.escape(table_name)}(?!\w)", text) is not None
+
+    def __str__(self) -> str:
+        head = self.join
+        if self.cardinality:
+            head += f" ({self.cardinality})"
+        notes = [self.description] if self.description else []
+        if self.aliases:
+            aliases = ", ".join(f"{k}={v}" for k, v in self.aliases.items())
+            notes.append(f"Aliases: {aliases}.")
+        if self.conflicts:
+            notes.append(f"Same name, different meaning: {', '.join(self.conflicts)}.")
+        return f"{head}: {' '.join(notes)}" if notes else head
 
 
 _LEGACY_TABLES_MESSAGE = """\
@@ -280,7 +302,8 @@ class DataDict(BaseModel):
     * ``range`` replaces live min/max statistics queries.
     * ``description`` is forwarded verbatim to the LLM's schema view.
 
-    Columns not listed fall back to the normal live-statistics path.
+    Whatever the dictionary doesn't provide is filled in from the data source
+    where possible.
 
     Parameters
     ----------
@@ -292,6 +315,8 @@ class DataDict(BaseModel):
     description
         One-line summary of the domain, shown alongside ``name`` in the
         system prompt.
+    details
+        Longer notes about the domain, also shown in the system prompt.
     tables
         Per-table metadata. Each :class:`TableSpec` has a required ``name``
         that must match a table registered with ``QueryChat``.
@@ -322,6 +347,7 @@ class DataDict(BaseModel):
 
     name: str | None = None
     description: str | None = None
+    details: str | None = None
     tables: list[TableSpec] = []
     relationships: list[RelationshipSpec] = []
     glossary: dict[str, str] = {}
@@ -352,6 +378,8 @@ class DataDict(BaseModel):
             result["name"] = self.name
         if self.description is not None:
             result["description"] = self.description
+        if self.details is not None:
+            result["details"] = self.details
         if self.tables:
             result["tables"] = {
                 t.name: (
@@ -391,17 +419,17 @@ class DataDict(BaseModel):
             {col.name: col for col in table_spec.columns} if table_spec else {}
         )
 
-        undocumented: list[ColumnMeta] = []
+        needs_stats: list[ColumnMeta] = []
         for meta in metas:
             spec = documented.get(meta.name)
             if spec is not None:
                 apply_column_spec(meta, spec)
-            else:
-                undocumented.append(meta)
+            if spec is None or spec_needs_stats(spec):
+                needs_stats.append(meta)
 
-        if undocumented:
+        if needs_stats:
             executor.populate_column_stats(
-                table_name, undocumented, categorical_threshold
+                table_name, needs_stats, categorical_threshold
             )
 
         return metas
@@ -426,8 +454,76 @@ class DataDict(BaseModel):
         return dd
 
 
+@dataclass
+class TableDescription:
+    """Everything known about a table, from its data dictionary and live schema."""
+
+    columns: list[ColumnMeta]
+    text: str
+    """The description to give the LLM."""
+
+
+def describe_table(
+    table_name: str,
+    data_dicts: list[DataDict],
+    executor: QueryExecutor,
+    categorical_threshold: int,
+) -> TableDescription:
+    """
+    Describe a table using the first data dictionary that covers it.
+
+    The data source decides which columns exist, and fills in whatever the
+    dictionary doesn't say about them.
+    """
+    for dd in data_dicts:
+        spec = dd.get_table(table_name)
+        if spec is not None:
+            columns = dd.get_table_schema(table_name, executor, categorical_threshold)
+            return TableDescription(columns, format_table_entry(dd, spec, columns))
+
+    columns = executor.get_column_details(table_name, categorical_threshold)
+    return TableDescription(columns, format_schema(table_name, columns))
+
+
+def format_table_entry(dd: DataDict, spec: TableSpec, columns: list[ColumnMeta]) -> str:
+    sections = [
+        format_schema(
+            spec.name, columns, description=spec.description, details=spec.details
+        )
+    ]
+
+    present = {column.name for column in columns}
+    missing = [column.name for column in spec.columns if column.name not in present]
+    if missing:
+        sections.append(
+            "Documented in the data dictionary but not present in the table: "
+            f"{', '.join(missing)}."
+        )
+
+    if spec.constraints:
+        lines = [f"- {constraint}" for constraint in spec.constraints]
+        sections.append("\n".join(["Table constraints:", *lines]))
+
+    relationships = [r for r in dd.relationships if r.involves(spec.name)]
+    if relationships:
+        lines = [f"- {relationship}" for relationship in relationships]
+        sections.append("\n".join(["Relationships:", *lines]))
+
+    return "\n\n".join(sections)
+
+
+def spec_needs_stats(spec: ColumnSpec) -> bool:
+    """Whether to look in the data for values or a range the dictionary lacks."""
+    # Stats would expose real values of restricted columns
+    return spec.values is None and spec.range is None and spec.display != "restricted"
+
+
 def apply_column_spec(meta: ColumnMeta, spec: ColumnSpec) -> None:
     """Overlay a :class:`ColumnSpec` onto a live :class:`ColumnMeta`."""
+    for name in ("description", "details", "units", "label", "time_zone", "display"):
+        value = getattr(spec, name)
+        if value is not None:
+            setattr(meta, name, value)
     if spec.type is not None:
         meta.sql_type = spec.type
     if spec.range is not None:
@@ -439,18 +535,8 @@ def apply_column_spec(meta: ColumnMeta, spec: ColumnSpec) -> None:
             meta.value_labels = dict(spec.values)
         else:
             meta.categories = [str(v) for v in spec.values]
-    if spec.description is not None:
-        meta.description = spec.description
-    if spec.units is not None:
-        meta.units = spec.units
     if spec.constraints:
         meta.constraints = [str(c) for c in spec.constraints]
-    if spec.label is not None:
-        meta.label = spec.label
-    if spec.time_zone is not None:
-        meta.time_zone = spec.time_zone
-    if spec.display is not None:
-        meta.display = spec.display
     if spec.examples is not None and spec.display != "restricted":
         meta.examples = [str(e) for e in spec.examples]
 

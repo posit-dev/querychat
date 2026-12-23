@@ -11,7 +11,7 @@ from shiny import reactive, render, ui
 from ._handoff_orchestrator import HandoffOrchestrator, parse_generate_payload
 
 if TYPE_CHECKING:
-    from collections.abc import Coroutine
+    from collections.abc import Callable, Coroutine
 
     import chatlas
     import shinychat
@@ -23,7 +23,6 @@ if TYPE_CHECKING:
     from ._handoff_gallery import GalleryItem
     from ._handoff_orchestrator import GenerateRequest
     from ._handoff_prompt import Recommendation
-    from ._query_executor import QueryExecutor
 
 
 HANDOFFS_BOOKMARK_KEY = "querychat_handoffs"
@@ -112,7 +111,7 @@ def handoff_server(
     chat: chatlas.Chat,
     *,
     data_sources: dict[str, DataSource],
-    executor: QueryExecutor,
+    table_schema: Callable[[str], str],
     shinychat_chat: shinychat.Chat,
     chat_history_enabled: bool = True,
 ) -> None:
@@ -120,8 +119,8 @@ def handoff_server(
         session,
         chat,
         data_sources,
-        executor,
         shinychat_chat,
+        table_schema=table_schema,
     )
     active_handoff_id: reactive.Value[str | None] = reactive.Value(None)
     restore_tasks: set[asyncio.Task[None]] = set()

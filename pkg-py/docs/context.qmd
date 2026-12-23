@@ -84,6 +84,7 @@ glossary:
 Each entry under `tables` describes one table. Its `name` must match the table name you pass to `QueryChat` or `.add_table()`.
 
 - **`description`**: What this table represents (one sentence is usually enough).
+- **`details`**: Optional longer notes, such as caveats or rows to exclude. The LLM sees them when it fetches the table's schema.
 - **`label`**: Optional display title for the table, included in the LLM's context.
 - **`constraints`**: Optional table-level assertions (e.g. `- assert: end_date >= start_date`), conveyed to the LLM when it fetches the table's schema.
 - **`columns`**: A list of column annotations. Each column can have:
@@ -91,13 +92,14 @@ Each entry under `tables` describes one table. Its `name` must match the table n
   - `type`: Semantic type hint — `string`, `number`, `number(id)`, `number(quantity)`, `date`, `enum`
   - `constraints`: Optional list — barewords like `primary_key`/`foreign_key`, or assertion objects (`assert` with an optional `language` and `description`)
   - `description`: What this column means in plain English
+  - `details`: Optional longer notes about the column
   - `values`: For `enum` columns, the possible values — a list, or a value-to-label map (e.g. `{M: Male, F: Female}`)
   - `range`: Optional `[min, max]` bounds. Either end may be left open with the `-.inf`/`.inf` sentinels (or `null`) — if you leave a bound open, describe the range in prose in the column's `description`. Replaces live min/max queries for the column
   - `label` / `time_zone`: Optional display title, and time zone for `datetime` columns — both included in the schema the LLM sees
   - `examples`: Optional sample values (up to 5 are shown)
   - `display`: Set to `restricted` for sensitive columns. The column is hidden from the schema card shown to users, and the LLM is told not to display it. This is guidance, not access control: the LLM can still query the column, and it still appears in the dashboard's data table. To keep a column fully private, remove it from the data you pass to querychat
 
-Columns listed in the data dictionary are excluded from the auto-generated schema (since your description supersedes the auto-detected metadata). Columns not listed are still auto-detected as usual.
+You don't need to document everything. What you write takes precedence, and querychat fills in the rest from the data: any columns you don't list, and the values or range of columns that you list without them. If you document a column that isn't in the table, the LLM is told not to expect it.
 
 #### Relationships
 

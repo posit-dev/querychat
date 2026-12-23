@@ -19,7 +19,7 @@ def test_handoff_server_returns_none(monkeypatch):
         MagicMock(),
         MagicMock(),
         data_sources={},
-        executor=MagicMock(),
+        table_schema=MagicMock(),
         shinychat_chat=MagicMock(),
     )
 

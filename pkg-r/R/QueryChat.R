@@ -1372,6 +1372,13 @@ QueryChat <- R6::R6Class(
         table_set = table_set,
         greeting = self$greeting,
         client = create_session_client,
+        table_schema = function(table_name) {
+          table_set$executor()$get_schema(
+            table_name,
+            private$.categorical_threshold,
+            table_spec = find_table_spec(private$.data_dicts, table_name)
+          )
+        },
         tools = self$tools,
         history = resolved_history,
         greeter = self$greeter,

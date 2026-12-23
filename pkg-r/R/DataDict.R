@@ -137,6 +137,40 @@ dd_tables_by_name <- function(dd) {
   out
 }
 
+#' Find what the first data dict covering a table says about it.
+#'
+#' @param data_dicts A list of data dict lists.
+#' @param table_name Name of the table.
+#' @return The table's entry, with a `relationships` element holding the
+#'   relationships that involve it, or `NULL` if no data dict covers the table.
+#' @noRd
+find_table_spec <- function(data_dicts, table_name) {
+  for (dd in data_dicts) {
+    spec <- dd_tables_by_name(dd)[[table_name]]
+    if (!is.null(spec)) {
+      spec[["relationships"]] <- Filter(
+        function(relationship) relationship_involves(relationship, table_name),
+        dd[["relationships"]]
+      )
+      return(spec)
+    }
+  }
+  NULL
+}
+
+relationship_involves <- function(relationship, table_name) {
+  text <- paste(
+    c(
+      relationship[["join"]],
+      relationship[["description"]],
+      unlist(relationship[["aliases"]])
+    ),
+    collapse = " "
+  )
+  # \Q...\E matches the name literally
+  grepl(paste0("(?<!\\w)\\Q", table_name, "\\E(?!\\w)"), text, perl = TRUE)
+}
+
 #' Convert a data dict list to a filtered list for system prompt rendering.
 #'
 #' Keeps table descriptions (for LLM context), strips per-column details.
@@ -153,6 +187,9 @@ data_dict_to_prompt_list <- function(dd) {
   }
   if (!is.null(dd[["description"]])) {
     result[["description"]] <- dd[["description"]]
+  }
+  if (!is.null(dd[["details"]])) {
+    result[["details"]] <- dd[["details"]]
   }
   tables <- dd_tables_by_name(dd)
   if (length(tables) > 0) {

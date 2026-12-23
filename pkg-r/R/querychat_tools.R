@@ -21,18 +21,10 @@ tool_get_schema <- function(
           "Table {.val {table_name}} not found. Available: {available}"
         )
       }
-      table_spec <- NULL
-      for (dd in data_dicts) {
-        tbl <- dd_tables_by_name(dd)[[table_name]]
-        if (!is.null(tbl)) {
-          table_spec <- tbl
-          break
-        }
-      }
       schema_result <- executor$get_schema_result(
         table_name,
         categorical_threshold,
-        table_spec = table_spec
+        table_spec = find_table_spec(data_dicts, table_name)
       )
       column_count <- length(schema_result$columns)
       GetSchemaResult(

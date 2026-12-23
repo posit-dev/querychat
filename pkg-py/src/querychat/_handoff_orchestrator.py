@@ -71,7 +71,6 @@ if TYPE_CHECKING:
     from shiny import Session
 
     from ._datasource import DataSource
-    from ._query_executor import QueryExecutor
 
 
 class GenerateRequest(BaseModel):
@@ -226,12 +225,13 @@ class HandoffOrchestrator:
         session: Session,
         chat: chatlas.Chat,
         data_sources: dict[str, DataSource],
-        executor: QueryExecutor,
         chat_ui: shinychat.Chat,
+        *,
+        table_schema: Callable[[str], str],
     ) -> None:
         self.chat = HandoffChat(chat)
         self.data_sources = data_sources
-        self.executor = executor
+        self.table_schema = table_schema
         self.view = HandoffView(session, chat_ui)
         self.store = HandoffStore()
         self.bundle_store = HandoffBundleStore()
@@ -303,10 +303,7 @@ class HandoffOrchestrator:
         selected_items = [
             item for item in self.gallery_items if item.id in req.selected_ids
         ]
-        schema = "\n\n".join(
-            self.executor.get_schema(name, categorical_threshold=20)
-            for name in self.data_sources
-        )
+        schema = "\n\n".join(self.table_schema(name) for name in self.data_sources)
         data_catalog = prepare_handoff_data(
             self.data_sources,
             language=language,
@@ -531,10 +528,7 @@ class HandoffOrchestrator:
         language = state.handoff_type.language
 
         def schema_provider() -> str:
-            return "\n\n".join(
-                self.executor.get_schema(name, categorical_threshold=20)
-                for name in self.data_sources
-            )
+            return "\n\n".join(self.table_schema(name) for name in self.data_sources)
 
         data_catalog = prepare_handoff_data(
             self.data_sources,

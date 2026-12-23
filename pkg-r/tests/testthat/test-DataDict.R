@@ -175,6 +175,13 @@ describe("dd_check_spec_compat()", {
 })
 
 describe("data_dict_to_prompt_list()", {
+  it("includes dictionary-level details", {
+    expect_equal(
+      data_dict_to_prompt_list(list(details = "Fiscal years start in July.")),
+      list(details = "Fiscal years start in July.")
+    )
+  })
+
   it("returns list with name and description", {
     dd <- list(name = "sales", description = "Sales domain")
     result <- data_dict_to_prompt_list(dd)
@@ -273,4 +280,19 @@ describe("data_dict_to_prompt_list()", {
     expect_true("tables" %in% names(result))
     expect_null(result[["tables"]][["no_desc"]])
   })
+})
+
+test_that("find_table_spec() returns the first dictionary entry for a table", {
+  dicts <- list(
+    list(tables = list(list(name = "a", description = "first"))),
+    list(
+      tables = list(
+        list(name = "a", description = "second"),
+        list(name = "b", description = "b")
+      )
+    )
+  )
+  expect_equal(find_table_spec(dicts, "a")$description, "first")
+  expect_equal(find_table_spec(dicts, "b")$description, "b")
+  expect_null(find_table_spec(dicts, "c"))
 })

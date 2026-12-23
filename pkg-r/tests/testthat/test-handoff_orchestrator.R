@@ -24,7 +24,7 @@ new_plan_orchestrator <- function(
     ask_results = ask_results
   )
   view <- new_recording_handoff_view()
-  executor <- new_recording_handoff_executor(list(
+  table_schema <- new_recording_table_schema(list(
     sales = "SCHEMA sales amount DOUBLE",
     customers = "SCHEMA customers id INTEGER"
   ))
@@ -35,14 +35,14 @@ new_plan_orchestrator <- function(
   orchestrator <- HandoffOrchestrator$new(
     chat = chat$chat,
     data_sources = data_sources,
-    executor = executor,
+    table_schema = table_schema$fn,
     view = view
   )
   list(
     orchestrator = orchestrator,
     chat = chat,
     view = view,
-    executor = executor,
+    table_schema = table_schema,
     data_sources = data_sources
   )
 }
@@ -124,12 +124,7 @@ describe("HandoffOrchestrator$prepare_generation()", {
       fixed = TRUE
     )
     expect_identical(
-      vapply(
-        fixture$executor$calls,
-        `[[`,
-        character(1),
-        "table_name"
-      ),
+      fixture$table_schema$calls,
       c("sales", "customers")
     )
     expect_identical(
@@ -272,7 +267,7 @@ new_transaction_orchestrator <- function(
   )
   store <- new_recording_handoff_store(journal)
   bundle_store <- bundle_store %||% HandoffBundleStore$new()
-  executor <- new_recording_handoff_executor(list(
+  table_schema <- new_recording_table_schema(list(
     sales = "SCHEMA sales amount DOUBLE"
   ))
   data_sources <- data_sources %||%
@@ -280,7 +275,7 @@ new_transaction_orchestrator <- function(
   orchestrator <- HandoffOrchestrator$new(
     chat = chat$chat,
     data_sources = data_sources,
-    executor = executor,
+    table_schema = table_schema$fn,
     view = view,
     store = store,
     bundle_store = bundle_store,
@@ -1323,14 +1318,14 @@ describe("HandoffOrchestrator$revise()", {
     )
     view <- new_recording_handoff_view(journal = journal)
     store <- new_recording_handoff_store(journal)
-    executor <- new_recording_handoff_executor(list(
+    table_schema <- new_recording_table_schema(list(
       sales = "SCHEMA sales amount DOUBLE",
       orders = "SCHEMA orders id INTEGER"
     ))
     orchestrator <- HandoffOrchestrator$new(
       chat = chat$chat,
       data_sources = list(sales = sales$source, orders = orders),
-      executor = executor,
+      table_schema = table_schema$fn,
       view = view,
       store = store,
       bundle_store = HandoffBundleStore$new(),
@@ -1349,7 +1344,7 @@ describe("HandoffOrchestrator$revise()", {
     expect_identical(replacement@bundled_tables, character())
     expect_null(replacement@bundle_id)
     expect_identical(
-      vapply(executor$calls, `[[`, character(1), "table_name"),
+      table_schema$calls,
       c("sales", "orders")
     )
     stream_events <- Filter(
@@ -1518,9 +1513,9 @@ describe("HandoffOrchestrator$build_download()", {
     orchestrator <- HandoffOrchestrator$new(
       chat = new_recording_handoff_chat()$chat,
       data_sources = list(sales = fixture_data$source),
-      executor = new_recording_handoff_executor(list(
+      table_schema = new_recording_table_schema(list(
         sales = "SCHEMA sales amount DOUBLE"
-      )),
+      ))$fn,
       view = new_recording_handoff_view(),
       store = store
     )
@@ -1561,9 +1556,9 @@ describe("HandoffOrchestrator$build_download()", {
     first <- HandoffOrchestrator$new(
       chat = new_recording_handoff_chat()$chat,
       data_sources = list(sales = first_data$source),
-      executor = new_recording_handoff_executor(list(
+      table_schema = new_recording_table_schema(list(
         sales = "SCHEMA sales amount DOUBLE"
-      )),
+      ))$fn,
       view = new_recording_handoff_view(),
       store = first_store,
       bundle_store = first_bundles
@@ -1587,9 +1582,9 @@ describe("HandoffOrchestrator$build_download()", {
     second <- HandoffOrchestrator$new(
       chat = new_recording_handoff_chat()$chat,
       data_sources = list(sales = second_data$source),
-      executor = new_recording_handoff_executor(list(
+      table_schema = new_recording_table_schema(list(
         sales = "SCHEMA sales amount DOUBLE"
-      )),
+      ))$fn,
       view = new_recording_handoff_view(),
       store = second_store
     )

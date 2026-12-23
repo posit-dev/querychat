@@ -461,6 +461,7 @@ build_column_details_impl <- function(
       sql_type = sql_type,
       units = spec[["units"]] %||% NA_character_,
       description = spec[["description"]] %||% NA_character_,
+      details = spec[["details"]] %||% NA_character_,
       label = spec[["label"]] %||% NA_character_,
       time_zone = spec[["time_zone"]] %||% NA_character_,
       display = spec[["display"]] %||% NA_character_,
@@ -482,13 +483,22 @@ build_column_details_impl <- function(
 }
 
 # Format a list of column details (from build_column_details_impl) into LLM
-# schema text. When `table_spec` is given, table-level constraints are appended.
+# schema text, along with what `table_spec` says about the table as a whole.
 format_schema_from_details <- function(
   table_name_display,
   details,
   table_spec = NULL
 ) {
-  schema_lines <- c(paste("Table:", table_name_display), "Columns:")
+  schema_lines <- c(
+    paste("Table:", table_name_display),
+    if (!is.null(table_spec[["description"]])) {
+      paste("Description:", table_spec[["description"]])
+    },
+    if (!is.null(table_spec[["details"]])) {
+      paste("Details:", table_spec[["details"]])
+    },
+    "Columns:"
+  )
   for (col in details) {
     line <- paste0("- ", col$name, " (", col$sql_type, ")")
     if (!is.na(col$units)) {
@@ -513,6 +523,10 @@ format_schema_from_details <- function(
         paste0("  Description: ", col$description),
         sep = "\n"
       )
+    }
+    if (!is.na(col$details)) {
+      col_details <- gsub("\\s+", " ", trimws(col$details))
+      line <- paste(line, paste0("  Details: ", col_details), sep = "\n")
     }
     if (length(col$constraints) > 0) {
       line <- paste(
@@ -560,16 +574,59 @@ format_schema_from_details <- function(
     }
     schema_lines <- c(schema_lines, line)
   }
-  text <- paste(schema_lines, collapse = "\n")
-  if (length(table_spec[["constraints"]]) > 0) {
-    rendered <- format_constraint_entries(table_spec[["constraints"]])
-    text <- paste0(
-      text,
-      "\n\nTable constraints:\n",
-      paste0("- ", rendered, collapse = "\n")
+
+  documented <- vapply(table_spec[["columns"]], `[[`, character(1), "name")
+  missing <- setdiff(documented, vapply(details, `[[`, character(1), "name"))
+  sections <- c(
+    paste(schema_lines, collapse = "\n"),
+    if (length(missing) > 0) {
+      paste0(
+        "Documented in the data dictionary but not present in the table: ",
+        paste(missing, collapse = ", "),
+        "."
+      )
+    },
+    bullet_section(
+      "Table constraints:",
+      format_constraint_entries(table_spec[["constraints"]])
+    ),
+    bullet_section(
+      "Relationships:",
+      vapply(table_spec[["relationships"]], format_relationship, character(1))
     )
+  )
+  paste(sections, collapse = "\n\n")
+}
+
+bullet_section <- function(title, items) {
+  if (length(items) > 0) {
+    paste(c(title, paste("-", items)), collapse = "\n")
   }
-  text
+}
+
+format_relationship <- function(relationship) {
+  aliases <- relationship[["aliases"]]
+  conflicts <- relationship[["conflicts"]]
+  head <- relationship[["join"]]
+  if (!is.null(relationship[["cardinality"]])) {
+    head <- paste0(head, " (", relationship[["cardinality"]], ")")
+  }
+  notes <- c(
+    relationship[["description"]],
+    if (length(aliases) > 0) {
+      pairs <- paste0(names(aliases), "=", unlist(aliases), collapse = ", ")
+      paste0("Aliases: ", pairs, ".")
+    },
+    if (length(conflicts) > 0) {
+      columns <- paste(unlist(conflicts), collapse = ", ")
+      paste0("Same name, different meaning: ", columns, ".")
+    }
+  )
+  if (length(notes) > 0) {
+    paste0(head, ": ", paste(notes, collapse = " "))
+  } else {
+    head
+  }
 }
 
 get_schema_impl <- function(

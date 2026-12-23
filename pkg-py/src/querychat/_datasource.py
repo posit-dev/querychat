@@ -54,6 +54,9 @@ class ColumnMeta:
     description: str | None = None
     """Optional human-readable description of the column."""
 
+    details: str | None = None
+    """Longer notes about the column, from the data dictionary."""
+
     units: str | None = None
     """Unit label (e.g. 'kg', 'USD')."""
 
@@ -80,49 +83,66 @@ MAX_SCHEMA_EXAMPLES = 5
 """Maximum number of data-dict example values shown per column in schema text."""
 
 
-def format_schema(table_name: str, columns: list[ColumnMeta]) -> str:
+def format_schema(
+    table_name: str,
+    columns: list[ColumnMeta],
+    *,
+    description: str | None = None,
+    details: str | None = None,
+) -> str:
     """Format column metadata into schema string."""
-    lines = [f"Table: {table_name}", "Columns:"]
-
+    lines = [f"Table: {table_name}"]
+    if description:
+        lines.append(f"Description: {description}")
+    if details:
+        lines.append(f"Details: {details}")
+    lines.append("Columns:")
     for col in columns:
-        header = f"- {col.name} ({col.sql_type})"
-        if col.units:
-            header += f" [{col.units}]"
-        lines.append(header)
-
-        if col.display == "restricted":
-            lines.append("  [restricted: do not display in user-facing output]")
-        if col.label:
-            lines.append(f"  Label: {col.label}")
-        if col.time_zone:
-            lines.append(f"  Time zone: {col.time_zone}")
-        if col.description:
-            lines.append(f"  Description: {col.description}")
-        if col.constraints:
-            lines.append(f"  Constraints: {', '.join(col.constraints)}")
-        if col.kind in ("numeric", "date") and (
-            col.min_val is not None or col.max_val is not None
-        ):
-            # Open-ended bounds (allowed by the data-dict spec) render as '?'
-            lo = col.min_val if col.min_val is not None else "?"
-            hi = col.max_val if col.max_val is not None else "?"
-            lines.append(f"  Range: {lo} to {hi}")
-        elif col.categories:
-            cats = ", ".join(f"'{v}'" for v in col.categories)
-            lines.append(f"  Categorical values: {cats}")
-        if col.value_labels:
-            labels = ", ".join(f"{k}={v}" for k, v in col.value_labels.items())
-            lines.append(f"  Labels: {labels}")
-        if col.examples:
-            shown = col.examples[:MAX_SCHEMA_EXAMPLES]
-            more = (
-                f" … ({len(col.examples) - MAX_SCHEMA_EXAMPLES} more)"
-                if len(col.examples) > MAX_SCHEMA_EXAMPLES
-                else ""
-            )
-            lines.append(f"  Examples: {', '.join(shown)}{more}")
-
+        lines.extend(format_column(col))
     return "\n".join(lines)
+
+
+def format_column(col: ColumnMeta) -> list[str]:
+    header = f"- {col.name} ({col.sql_type})"
+    if col.units:
+        header += f" [{col.units}]"
+    lines = [header]
+
+    if col.display == "restricted":
+        lines.append("  [restricted: do not display in user-facing output]")
+    if col.label:
+        lines.append(f"  Label: {col.label}")
+    if col.time_zone:
+        lines.append(f"  Time zone: {col.time_zone}")
+    if col.description:
+        lines.append(f"  Description: {col.description}")
+    if col.details:
+        lines.append(f"  Details: {' '.join(col.details.split())}")
+    if col.constraints:
+        lines.append(f"  Constraints: {', '.join(col.constraints)}")
+    if col.kind in ("numeric", "date") and (
+        col.min_val is not None or col.max_val is not None
+    ):
+        # Open-ended bounds (allowed by the data-dict spec) render as '?'
+        lo = col.min_val if col.min_val is not None else "?"
+        hi = col.max_val if col.max_val is not None else "?"
+        lines.append(f"  Range: {lo} to {hi}")
+    elif col.categories:
+        cats = ", ".join(f"'{v}'" for v in col.categories)
+        lines.append(f"  Categorical values: {cats}")
+    if col.value_labels:
+        labels = ", ".join(f"{k}={v}" for k, v in col.value_labels.items())
+        lines.append(f"  Labels: {labels}")
+    if col.examples:
+        shown = col.examples[:MAX_SCHEMA_EXAMPLES]
+        more = (
+            f" … ({len(col.examples) - MAX_SCHEMA_EXAMPLES} more)"
+            if len(col.examples) > MAX_SCHEMA_EXAMPLES
+            else ""
+        )
+        lines.append(f"  Examples: {', '.join(shown)}{more}")
+
+    return lines
 
 
 # -- Shared DuckDB schema helpers ------------------------------------------------

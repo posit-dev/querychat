@@ -4,6 +4,7 @@ import asyncio
 import io
 import json
 import zipfile
+from typing import TYPE_CHECKING
 
 import chatlas
 import nbformat
@@ -31,6 +32,9 @@ from querychat._handoff_validation import HandoffValidationError
 from querychat.data import tips
 
 from .conftest import long_enough_source
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 @pytest.fixture(autouse=True)
@@ -157,26 +161,17 @@ class RecordingDataFrameSource(DataFrameSource):
         return super().get_data()
 
 
-class FakeExecutor:
-    def get_schema(
-        self,
-        table_name: str,
-        categorical_threshold: int,
-    ) -> str:
-        return f"Table {table_name}\nColumns: id (INTEGER)"
+def fake_table_schema(table_name: str) -> str:
+    return f"Table {table_name}\nColumns: id (INTEGER)"
 
 
-class RecordingExecutor(FakeExecutor):
+class RecordingTableSchema:
     def __init__(self) -> None:
-        self.schema_calls: list[str] = []
+        self.calls: list[str] = []
 
-    def get_schema(
-        self,
-        table_name: str,
-        categorical_threshold: int,
-    ) -> str:
-        self.schema_calls.append(table_name)
-        return super().get_schema(table_name, categorical_threshold)
+    def __call__(self, table_name: str) -> str:
+        self.calls.append(table_name)
+        return fake_table_schema(table_name)
 
 
 class FakeChatUI:
@@ -196,7 +191,7 @@ def make_session(
     chat: FakeChat | None = None,
     data_source: object | None = None,
     data_sources: dict[str, object] | None = None,
-    executor: object | None = None,
+    table_schema: Callable[[str], str] = fake_table_schema,
     chat_ui: object | None = None,
 ) -> HandoffOrchestrator:
     source = data_source or FakeDataSource()
@@ -205,8 +200,8 @@ def make_session(
         session=FakeSession(),
         chat=chat or FakeChat([]),
         data_sources=sources,
-        executor=executor or FakeExecutor(),
         chat_ui=chat_ui or FakeChatUI(),
+        table_schema=table_schema,
     )
 
 
@@ -741,7 +736,7 @@ class TestRevise:
         monkeypatch,
     ):
         source = RecordingDataFrameSource("tips")
-        executor = RecordingExecutor()
+        table_schema = RecordingTableSchema()
         chat = FakeChat(
             streams=[
                 [result_chunk(long_enough_source("csv source"), referenced_tables=["tips"])],
@@ -754,7 +749,7 @@ class TestRevise:
                 "tips": source,
                 "orders": FakeDataSource("orders"),
             },
-            executor=executor,
+            table_schema=table_schema,
         )
         original_bundle = orch.bundle_store.put({"tips.csv": b"original"})
         state = make_state()
@@ -778,7 +773,7 @@ class TestRevise:
             long_enough_source("external source"),
             referenced_tables=["tips"],
         )
-        assert executor.schema_calls == ["tips", "orders"]
+        assert table_schema.calls == ["tips", "orders"]
         correction_prompt = chat.system_prompts[1]
         assert correction_prompt is not None
         assert "Table tips\nColumns: id (INTEGER)" in correction_prompt
@@ -832,11 +827,11 @@ class TestRevise:
 
     def test_normal_revision_does_not_load_schema(self):
         source = RecordingDataFrameSource("tips")
-        executor = RecordingExecutor()
+        table_schema = RecordingTableSchema()
         orch = make_session(
             FakeChat([result_chunk(long_enough_source("new source"), referenced_tables=["tips"])]),
             data_sources={"tips": source},
-            executor=executor,
+            table_schema=table_schema,
         )
         state = make_state()
         orch.store.remember(state)
@@ -846,7 +841,7 @@ class TestRevise:
         replacement = orch.store.get("a")
         assert replacement is not None
         assert replacement.source == long_enough_source("new source")
-        assert executor.schema_calls == []
+        assert table_schema.calls == []
 
     def test_failed_external_data_correction_preserves_current_handoff(
         self,

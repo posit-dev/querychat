@@ -4,7 +4,7 @@ HandoffOrchestrator <- R6::R6Class(
     initialize = function(
       chat,
       data_sources,
-      executor,
+      table_schema,
       view,
       store = HandoffStore$new(),
       bundle_store = HandoffBundleStore$new(),
@@ -16,7 +16,7 @@ HandoffOrchestrator <- R6::R6Class(
         HandoffChat$new(chat)
       }
       private$data_sources <- data_sources
-      private$executor <- executor
+      private$table_schema <- table_schema
       private$view <- view
       private$store <- store
       private$bundle_store <- bundle_store
@@ -442,7 +442,7 @@ HandoffOrchestrator <- R6::R6Class(
   private = list(
     chat = NULL,
     data_sources = NULL,
-    executor = NULL,
+    table_schema = NULL,
     view = NULL,
     store = NULL,
     bundle_store = NULL,
@@ -453,12 +453,7 @@ HandoffOrchestrator <- R6::R6Class(
     data_source_schemas = function() {
       schemas <- vapply(
         names(private$data_sources),
-        function(table_name) {
-          private$executor$get_schema(
-            table_name,
-            categorical_threshold = 20
-          )
-        },
+        function(table_name) private$table_schema(table_name),
         character(1)
       )
       paste(schemas, collapse = "\n\n")

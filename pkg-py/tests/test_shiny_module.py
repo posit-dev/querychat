@@ -118,6 +118,7 @@ def test_mod_server_passes_client_and_history_to_chat():
 
     inner_fn = _unwrap_module_server(mod_server)
 
+    table_schema = MagicMock()
     fake_input = MagicMock()
     fake_input.__getitem__ = MagicMock(return_value=MagicMock())
     fake_session = MagicMock()
@@ -141,6 +142,7 @@ def test_mod_server_passes_client_and_history_to_chat():
             table_set=fake_table_set(fake_source, fake_executor),
             greeting=None,
             client=client_factory,
+            table_schema=table_schema,
             history=True,
             tools=None,
             greeter=MagicMock(),
@@ -159,7 +161,7 @@ def test_mod_server_passes_client_and_history_to_chat():
     }
     handoff_server_mock.assert_called_once()
     assert handoff_server_mock.call_args.kwargs["data_sources"] == {"t": fake_source}
-    assert handoff_server_mock.call_args.kwargs["executor"] is fake_executor
+    assert handoff_server_mock.call_args.kwargs["table_schema"] is table_schema
 
 
 def test_mod_server_generates_greeting_from_session_snapshot_not_live_state():
@@ -217,6 +219,7 @@ def test_mod_server_generates_greeting_from_session_snapshot_not_live_state():
             table_set=table_set,
             greeting=None,
             client=client_factory,
+            table_schema=MagicMock(),
             history=True,
             tools=None,
             greeter=fake_greeter,
@@ -280,6 +283,7 @@ def test_mod_server_registers_chat_bookmarking_with_no_auto_trigger_when_history
             table_set=fake_table_set(fake_source, fake_executor),
             greeting=None,
             client=client_factory,
+            table_schema=MagicMock(),
             history=True,
             tools=None,
             greeter=MagicMock(),
@@ -337,6 +341,7 @@ def test_mod_server_skips_chat_bookmarking_when_history_is_bookmark_mode():
             table_set=fake_table_set(fake_source, fake_executor),
             greeting=None,
             client=client_factory,
+            table_schema=MagicMock(),
             history=HistoryOptions(restore_mode="bookmark"),
             tools=None,
             greeter=MagicMock(),
@@ -388,6 +393,7 @@ def test_mod_server_registers_app_state_with_both_bookmark_and_history_hooks():
             table_set=fake_table_set(fake_source, fake_executor),
             greeting=None,
             client=client_factory,
+            table_schema=MagicMock(),
             history=False,  # even with history disabled, registration must still happen
             tools=None,
             greeter=MagicMock(),

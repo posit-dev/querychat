@@ -15,6 +15,7 @@ import narwhals.stable.v1 as nw
 import sqlalchemy
 from narwhals.stable.v1.typing import IntoFrameT
 
+from ._data_dict import describe_table
 from ._datasource import (
     DataFrameSource,
     DataSource,
@@ -316,6 +317,15 @@ class QueryChatBase(Generic[IntoFrameT]):
             )
 
         return chat
+
+    def _table_schema(self, table_set: TableSet[IntoFrameT], table_name: str) -> str:
+        """Describe a table the same way the schema tool does."""
+        return describe_table(
+            table_name,
+            self._data_dicts,
+            table_set.executor,
+            self._categorical_threshold,
+        ).text
 
     def client(
         self,

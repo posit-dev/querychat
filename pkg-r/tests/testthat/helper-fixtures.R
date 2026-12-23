@@ -339,22 +339,15 @@ append_handoff_journal <- function(journal, event) {
   invisible(NULL)
 }
 
-new_recording_handoff_executor <- function(schemas) {
-  executor <- new.env(parent = emptyenv())
-  executor$calls <- list()
-  executor$get_schema <- function(
-    table_name,
-    categorical_threshold,
-    table_spec = NULL
-  ) {
-    executor$calls[[length(executor$calls) + 1L]] <- list(
-      table_name = table_name,
-      categorical_threshold = categorical_threshold,
-      table_spec = table_spec
-    )
+# `$fn` is the `table_schema` callback; `$calls` records the tables it was given.
+new_recording_table_schema <- function(schemas) {
+  recorder <- new.env(parent = emptyenv())
+  recorder$calls <- character()
+  recorder$fn <- function(table_name) {
+    recorder$calls <- c(recorder$calls, table_name)
     schemas[[table_name]]
   }
-  executor
+  recorder
 }
 
 local_querychat <- function(

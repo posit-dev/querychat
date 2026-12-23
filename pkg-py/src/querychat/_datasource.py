@@ -424,10 +424,10 @@ class DataFrameSource(DataSource[IntoDataFrameT]):
 
         """
         check_query(query)
-        result = self._conn.execute(query)
+        result = self._conn.sql(query)
         return self._convert_result(result)
 
-    def _convert_result(self, result: duckdb.DuckDBPyConnection) -> IntoDataFrameT:
+    def _convert_result(self, result: duckdb.DuckDBPyRelation) -> IntoDataFrameT:
         """
         Convert DuckDB result to the appropriate native DataFrame type.
 
@@ -441,7 +441,7 @@ class DataFrameSource(DataSource[IntoDataFrameT]):
         elif self._df_lib == "pandas":
             native_df = result.df()
         elif self._df_lib == "pyarrow":
-            native_df = result.fetch_arrow_table()
+            native_df = result.to_arrow_table()
         else:
             raise ValueError(
                 f"Unsupported DataFrame backend: '{self._df_lib}'. "
@@ -476,7 +476,7 @@ class DataFrameSource(DataSource[IntoDataFrameT]):
 
         """
         check_query(query)
-        result = self._conn.execute(f"{query} LIMIT 1")
+        result = self._conn.sql(f"{query} LIMIT 1")
         native_result = self._convert_result(result)
 
         if require_all_columns:

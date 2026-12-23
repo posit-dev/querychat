@@ -5,7 +5,7 @@ import re
 import warnings
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Optional, overload
+from typing import TYPE_CHECKING, Any, Literal, Optional, cast, overload
 
 import chevron
 import narwhals.stable.v1 as nw
@@ -334,7 +334,7 @@ def df_to_html(df, maxrows: int = 5) -> str:
     """
     # Get row count and limited data, handling ibis vs narwhals
     if is_ibis_table(df):
-        nrow_full = df.count().execute()
+        nrow_full = cast("int", df.count().execute())
         df_short = df.limit(maxrows).execute()
     else:
         if not isinstance(df, (nw.DataFrame, nw.LazyFrame)):

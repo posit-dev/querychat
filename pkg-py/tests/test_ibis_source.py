@@ -2,6 +2,8 @@
 
 import pytest
 
+from .conftest import xfail_ibis_duckdb2
+
 ibis = pytest.importorskip("ibis")
 
 
@@ -47,6 +49,7 @@ class TestIbisSourceInit:
         assert source.get_db_type() == "duckdb"
 
 
+@xfail_ibis_duckdb2
 class TestIbisSourceExecuteQuery:
     """Tests for IbisSource.execute_query method."""
 
@@ -160,6 +163,7 @@ class TestIbisSourceGetSchema:
         assert "'Sales'" in schema
 
 
+@xfail_ibis_duckdb2
 class TestIbisSourceTestQuery:
     """Tests for IbisSource.test_query method."""
 
@@ -263,6 +267,7 @@ class TestIbisSourceEdgeCases:
         finally:
             conn.disconnect()
 
+    @xfail_ibis_duckdb2
     def test_empty_table_execute_query(self):
         """Test execute_query returns empty result for empty table."""
         import polars as pl
@@ -412,6 +417,7 @@ class TestIbisSourceEdgeCases:
         finally:
             conn.disconnect()
 
+    @xfail_ibis_duckdb2
     def test_cleanup_is_safe_noop(self):
         """Test that cleanup() doesn't break anything."""
         from querychat._datasource import IbisSource
@@ -436,6 +442,7 @@ class TestIbisSourceEdgeCases:
         finally:
             conn.disconnect()
 
+    @xfail_ibis_duckdb2
     def test_get_data_after_execute_query(self):
         """Test that get_data still returns original after queries."""
         from querychat._datasource import IbisSource

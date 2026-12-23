@@ -13,6 +13,8 @@ from querychat._datasource import IbisSource, PolarsLazySource
 from querychat._querychat_base import normalize_data_source
 from sqlalchemy import create_engine, text
 
+from .conftest import xfail_ibis_duckdb2
+
 
 @pytest.fixture(autouse=True)
 def set_dummy_api_key():
@@ -169,6 +171,7 @@ def test_querychat_with_polars_lazyframe():
     assert collected.item(0, "name") == "Bob"
 
 
+@xfail_ibis_duckdb2
 def test_querychat_with_ibis_table():
     """Test that QueryChat accepts an Ibis Table."""
     conn = ibis.duckdb.connect()

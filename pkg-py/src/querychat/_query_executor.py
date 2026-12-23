@@ -125,16 +125,16 @@ class DuckDBExecutor(QueryExecutor):
 
     def execute_query(self, query: str):
         check_query(query)
-        result = self._conn.execute(query)
+        result = self._conn.sql(query)
         return self._convert_result(result)
 
-    def _convert_result(self, result: duckdb.DuckDBPyConnection) -> Any:
+    def _convert_result(self, result: duckdb.DuckDBPyRelation) -> Any:
         if self._df_lib == "polars":
             return result.pl()
         elif self._df_lib == "pandas":
             return result.df()
         elif self._df_lib == "pyarrow":
-            return result.fetch_arrow_table()
+            return result.to_arrow_table()
         else:
             raise ValueError(
                 f"Unsupported DataFrame backend: '{self._df_lib}'. "

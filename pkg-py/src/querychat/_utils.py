@@ -347,7 +347,7 @@ def df_to_html(df, maxrows: int = 5) -> str:
     # Generate HTML table
     table_html = GT(df_short).as_raw_html(make_page=False)
     if nrow_full > maxrows:
-        table_html += f"\n\n*(Showing {maxrows} of {nrow_full} rows)*\n"
+        table_html += f"\n\n<p><em>(Showing {maxrows} of {nrow_full} rows)</em></p>\n"
 
     return table_html
 

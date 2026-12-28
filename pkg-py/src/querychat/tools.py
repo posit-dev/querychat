@@ -5,7 +5,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Protocol, TypedDict, runtime_checkable
 
 from chatlas import ContentToolResult, Tool
-from htmltools import Tag, tags
+from htmltools import HTML, Tag, TagList, tags
 from pydantic import Field
 from shinychat.types import ToolResultDisplay
 
@@ -423,6 +423,10 @@ def _query_impl(executor: QueryExecutor) -> Callable[..., ContentToolResult]:
 
             tbl_html = df_to_html(result_df, maxrows=5)
             markdown += "\n\n" + str(tbl_html)
+            display_html = TagList(
+                tags.pre(tags.code(query, class_="language-sql")),
+                HTML(tbl_html),
+            )
 
         except Exception as e:
             error = truncate_error(str(e))
@@ -434,6 +438,7 @@ def _query_impl(executor: QueryExecutor) -> Callable[..., ContentToolResult]:
             value=value,
             extra={
                 "display": ToolResultDisplay(
+                    html=display_html,
                     markdown=markdown,
                     show_request=False,
                     open=(not collapsed)

@@ -7,7 +7,7 @@ import narwhals.stable.v1 as nw
 import pandas as pd
 import polars as pl
 import pytest
-from htmltools import Tag
+from htmltools import Tag, TagList
 from querychat._data_dict import ColumnRange, ColumnSpec, DataDict, TableSpec
 from querychat._datasource import ColumnMeta, DataFrameSource
 from querychat._query_executor import DataSourceExecutor
@@ -329,3 +329,45 @@ def test_get_schema_tool_uses_singular_column_preview() -> None:
     result = tool.func(table_name="orders")
 
     assert result.extra["display"].value_preview == "1 column"
+
+
+def test_query_tool_uses_trusted_html_display(executor) -> None:
+    """Query results pass trusted HTML to shinychat so tables are not sanitized."""
+    from shinychat.types import ToolResultDisplay
+
+    query_fn = _query_impl(executor)
+    sql = "SELECT * FROM test_table WHERE x < 3"
+    result = query_fn(sql)
+
+    assert result.extra is not None
+    display = result.extra["display"]
+    assert isinstance(display, ToolResultDisplay)
+    assert isinstance(display.html, TagList)
+
+    rendered = display.html.render()["html"]
+    assert '<pre><code class="language-sql">' in rendered
+    assert "WHERE x &lt; 3" in rendered
+    assert "<table" in rendered
+    assert "<style>" in rendered
+
+    # Round-trips cleanly through ToolResultDisplay serialization
+    restored = ToolResultDisplay.model_validate(display.model_dump())
+    assert restored.html is not None
+    assert "<table" in TagList(restored.html).render()["html"]
+
+    # Markdown remains populated for non-Shiny framework renderers
+    assert display.markdown is not None
+    assert "```sql" in display.markdown
+    assert "<table" in display.markdown
+
+
+def test_query_tool_truncated_display_uses_html_emphasis() -> None:
+    df = nw.from_native(pd.DataFrame({"x": list(range(10))}))
+    ex = DataSourceExecutor({"big": DataFrameSource(df, "big")})
+    query_fn = _query_impl(ex)
+    result = query_fn("SELECT * FROM big")
+
+    assert result.extra is not None
+    rendered = result.extra["display"].html.render()["html"]
+    assert "<p><em>(Showing 5 of 10 rows)</em></p>" in rendered
+    assert "*(Showing 5 of 10 rows)*" not in rendered
